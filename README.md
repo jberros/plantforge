@@ -1,0 +1,56 @@
+# PlantForge
+
+Model-driven engineering documents for Oil & Gas, Petrochemical and Chemical projects.
+
+Draw a process flow diagram, enter the streams, and the app issues the rest: P&IDs, plot plan, 3D model with routed pipes, isometrics, datasheets, specifications, requisitions, lists, HAZOP worksheet and document register. It covers Concept, FEED, EPC and EPCm phases.
+
+> **Preliminary engineering tool.** Results use simplified methods and assumed values. A qualified engineer must check every output before it is used for design, purchase or construction.
+
+## Run it
+
+Needs Node.js 22.12 or later.
+
+```bash
+npm install
+npm run dev            # opens a local server
+npm test               # engineering and model tests
+npm run build          # production build in dist/
+npm run build:single   # one self-contained HTML file in dist-single/
+```
+
+The app has no server. Projects are kept in the browser and can be saved as a JSON file.
+
+## First steps
+
+1. Open **Project** and pick a sample: wellstream separation, benzene / toluene splitter, or sodium acetate reaction.
+2. On **PFD**, select an item to edit it. Use **Add equipment** and **Connect** to extend the unit.
+3. Set flows and conditions on **Streams**, or import a CSV from your simulator.
+4. Look at **Checks** for mass balance, sizing, rating, layout and clash problems.
+5. Use **Project > Download all documents** to get the full package for the phase as one zip.
+
+## What it issues
+
+| Type | Formats |
+| --- | --- |
+| PFD, P&ID, plot plan, single-line diagram | PDF, DXF, SVG |
+| Isometrics | PDF, DXF, SVG, PCF |
+| 3D model | GLB |
+| Datasheets, specifications, requisitions, lists, calculations, registers | PDF, Word, Excel, CSV |
+
+The [plan](docs/PLAN.md) has the full deliverables matrix, methods, architecture, roadmap and current limits.
+
+## Stream CSV
+
+Download the current table from **Streams** for the layout. Required columns are `stream, phase, flow_kgh, temperature_C, pressure_barg`. Phase is `L`, `V` or `M`. Any extra column is read as a component in kg/h.
+
+## Code map
+
+```
+src/core      model, sizing, P&ID rules, pipe routing, checks (no interface code)
+src/drawings  PFD, P&ID, plot plan, isometric, single-line; SVG and DXF output
+src/docs      lists, datasheets, specifications, requisitions, register
+src/export    PDF, Word, Excel and package writers
+src/three     3D model and GLB
+src/ui        React interface
+tests         calculation and model tests
+```

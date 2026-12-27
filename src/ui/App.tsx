@@ -1,0 +1,36 @@
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { TEMPLATES } from '../core/templates';
+import { parseProject, patchProject } from '../core/edit';
+import type { ProjectPhase } from '../core/types';
+import { commit, redo, toast, undo, useStore, useToasts } from './store';
+import { PfdEditor } from './PfdEditor';
+import { Basis, Checks, Documents, IsoView, LayoutView, Overview, PidView, Register, Streams } from './Views';
+import type { Sel } from './Inspector';
+import { saveFile } from './save';
+const Model3D = lazy(() => import('./Model3D').then(m => ({ default: m.Model3D })));
+
+const TABS = [['overview', 'Overview'], ['basis', 'Design basis'], ['pfd', 'PFD'], ['streams', 'Streams'], ['pid', 'P&ID'], ['layout', 'Plot plan'], ['model', '3D model'], ['iso', 'Isometrics'], ['docs', 'Documents'], ['checks', 'Checks'], ['register', 'Register']] as const;
+export type Tab = (typeof TABS)[number][0];
+export type Go = (t: Tab, sel?: Sel, doc?: string) => void;
+const fromHash = (): Tab => (TABS.find(t => t[0] === location.hash.slice(1))?.[0] ?? 'pfd');
+
+export function App() {
+  const { project: p, past, future, saved } = useStore(), [tab, setTab] = useState<Tab>(fromHash), [sel, setSel] = useState<Sel>(null), [doc, setDoc] = useState('BOD'), [menu, setMenu] = useState(false), [pack, setPack] = useState(''), file = useRef<HTMLInputElement>(null), nav = useRef<HTMLElement>(null), toasts = useToasts();
+  const go: Go = (t, s, d) => { setTab(t); if (s !== undefined) setSel(s); if (d) setDoc(d); try { history.replaceState(null, '', `#${t}`); } catch { /* hash not available */ } };
+  useEffect(() => { const f = () => setTab(fromHash()); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  useEffect(() => { const n = nav.current, a = n?.querySelector<HTMLElement>('[aria-current=page]'); if (n && a) n.scrollLeft = a.offsetLeft - n.clientWidth / 2 + a.clientWidth / 2; }, [tab]);
+  useEffect(() => { const f = (e: KeyboardEvent) => { if ((e.target as HTMLElement).closest?.('input,textarea,select')) return; if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); } if (e.key === 'Escape') { setMenu(false); setSel(null); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
+  const open = async (f?: File) => { if (!f) return; const r = parseProject(await f.text()); if (r.ok) { commit(r.project); setSel(null); toast(`${r.project.name} opened.`); } else toast(r.error, true); setMenu(false); };
+  const issue = async () => { setMenu(false); setPack('Preparing documents'); try { const { projectPackage } = await import('../export/package'); const z = await projectPackage(p, (d, t, n) => setPack(`${d} of ${t}: ${n}`)); await saveFile(`${p.number}-${p.phase}-package.zip`, z, 'application/zip'); } catch (e) { console.error(e); toast(`The package could not be built: ${(e as Error).message}`, true); } setPack(''); };
+  return <div className="app">
+    <header className="block"><div className="brand">PlantForge</div><div className="cell proj"><span>{p.number}</span><b>{p.name}</b></div><div className="cell unit"><span>Unit</span><b>{p.unit}</b></div><label className="cell phase"><span>Phase</span><select value={p.phase} onChange={e => commit(patchProject(p, { phase: e.target.value as ProjectPhase }))}>{['Concept', 'FEED', 'EPC', 'EPCm'].map(x => <option key={x}>{x}</option>)}</select></label>
+      <div className="acts"><button onClick={undo} disabled={!past.length} aria-label="Undo">↶</button><button onClick={redo} disabled={!future.length} aria-label="Redo">↷</button><button className="primary" aria-expanded={menu} onClick={() => setMenu(!menu)}>Project</button></div>
+      {menu && <><div className="shade" onClick={() => setMenu(false)} /><div className="menu"><button onClick={issue}>Download all {p.phase} documents</button><button onClick={() => { saveFile(`${p.number}-project.json`, JSON.stringify(p, null, 1), 'application/json'); setMenu(false); }}>Save project file</button><button onClick={() => file.current!.click()}>Open project file</button><h3>Start from a sample</h3>{TEMPLATES.map(t => <button key={t.id} onClick={() => { commit(t.make()); setSel(null); setMenu(false); go('pfd'); toast('Project replaced. Undo brings the last one back.'); }}>{t.name}<span>{t.id === 'new' ? '' : t.industry}</span></button>)}<p>{saved ? 'Changes are kept in this browser. Save a project file to back them up.' : 'This browser is not storing changes. Save a project file before you leave.'}</p></div></>}
+      <input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { open(e.target.files?.[0]); e.target.value = ''; }} /></header>
+    <nav className="tabs" ref={nav} aria-label="Sections">{TABS.map(([k, n]) => <a key={k} href={`#${k}`} aria-current={tab === k ? 'page' : undefined} onClick={e => { e.preventDefault(); go(k); }}>{n}</a>)}</nav>
+    <main key={tab}><Guard key={`${tab}${p.id}`}>{tab === 'overview' ? <Overview p={p} go={go} /> : tab === 'basis' ? <Basis p={p} /> : tab === 'pfd' ? <PfdEditor p={p} sel={sel} onSelect={setSel} /> : tab === 'streams' ? <Streams p={p} go={go} /> : tab === 'pid' ? <PidView p={p} go={go} /> : tab === 'layout' ? <LayoutView p={p} go={go} /> : tab === 'model' ? <Suspense fallback={<p className="empty">Loading the 3D view</p>}><Model3D p={p} sel={sel} onSelect={setSel} /></Suspense> : tab === 'iso' ? <IsoView p={p} go={go} /> : tab === 'docs' ? <Documents p={p} open={doc} setOpen={setDoc} /> : tab === 'checks' ? <Checks p={p} /> : <Register p={p} go={go} />}</Guard></main>
+    {pack && <div className="packing" role="status"><b>Building the package</b><span>{pack}</span></div>}
+    <div className="toasts" role="status">{toasts.map(t => <p key={t.id} className={t.bad ? 'bad' : ''}>{t.text}</p>)}</div>
+  </div>;
+}
+class Guard extends Component<{ children: ReactNode }, { err: string }> { override state = { err: '' }; static getDerivedStateFromError(e: Error) { return { err: e.message }; } override render() { return this.state.err ? <div className="page"><h1>This view could not be drawn</h1><p>{this.state.err}</p><button className="primary" onClick={() => { undo(); this.setState({ err: '' }); }}>Undo the last change</button></div> : this.props.children; } }

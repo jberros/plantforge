@@ -1,0 +1,57 @@
+/** Consistency checks across the model. */
+import type { Project } from './types';
+import { isNode } from './types';
+import { CATALOG } from './catalog';
+import { resolve } from './resolve';
+import { piping } from './piping';
+import { elbow, flangeRating } from './data';
+import { dist } from './router';
+import { C } from './checkutil';
+
+export interface Issue { level: 'error' | 'warning' | 'info'; area: string; subject: string; text: string }
+export interface Balance { tag: string; in: number; out: number; diff: number; comps: { name: string; in: number; out: number }[]; ok: boolean; reactive: boolean }
+
+export function balances(p: Project): Balance[] {
+  return p.equipment.filter(e => e.type !== 'bl_in' && e.type !== 'bl_out').map(e => {
+    const i = p.lines.filter(l => l.to.eq === e.id), o = p.lines.filter(l => l.from.eq === e.id);
+    const sum = (ls: typeof i) => ls.reduce((s, l) => s + l.stream.flow, 0), a = sum(i), b = sum(o), names = [...new Set([...i, ...o].flatMap(l => Object.keys(l.stream.comp)))];
+    const comps = names.map(name => ({ name, in: i.reduce((s, l) => s + (l.stream.comp[name] ?? 0), 0), out: o.reduce((s, l) => s + (l.stream.comp[name] ?? 0), 0) }));
+    const reactive = e.type === 'reactor' || e.type === 'heater', bad = (x: number, y: number) => Math.abs(x - y) > 0.005 * Math.max(a, 1);
+    return { tag: e.tag, in: a, out: b, diff: b - a, comps, reactive, ok: !bad(a, b) && (reactive || comps.every(c => !bad(c.in, c.out))) };
+  });
+}
+
+export function checks(p: Project, withPiping = true): Issue[] {
+  const r = resolve(p), out: Issue[] = [], add = (level: Issue['level'], area: string, subject: string, text: string) => out.push({ level, area, subject, text });
+  const tags = new Map<string, number>(); p.equipment.forEach(e => tags.set(e.tag, (tags.get(e.tag) ?? 0) + 1));
+  for (const [t, n] of tags) if (n > 1) add('error', 'Tags', t, `Tag is used ${n} times`);
+  for (const b of balances(p)) if (b.in && b.out && !b.ok) { const c = b.comps.filter(q => Math.abs(q.in - q.out) > 0.005 * b.in).map(q => q.name); add('error', 'Mass balance', b.tag, `In ${C(b.in)} kg/h, out ${C(b.out)} kg/h${!b.reactive && c.length ? `; ${c.join(', ')} not closed` : ''}`); }
+  for (const l of r.lines) { const s = Object.values(l.stream.comp).reduce((a, b) => a + b, 0); if (s && Math.abs(s - l.stream.flow) > 0.005 * l.stream.flow) add('warning', 'Streams', `Stream ${l.no}`, `Components add up to ${C(s)} kg/h, total is ${C(l.stream.flow)} kg/h`); }
+  for (const e of p.equipment) {
+    const c = CATALOG[e.type], used = new Set(p.lines.flatMap(l => [l.from, l.to].filter(q => q.eq === e.id).map(q => q.port)));
+    if (e.type === 'tee') { if (used.size < 3) add('warning', 'Connections', e.tag, 'Tee has fewer than three connections'); continue; }
+    const need = e.type === 'vessel_v' || e.type === 'vessel_h' ? ['in'] : e.type === 'reactor' ? ['in1', 'out'] : e.type === 'column' ? ['feed', 'ovhd', 'btms'] : c.ports.map(q => q.id);
+    for (const q of need) if (!used.has(q)) add('warning', 'Connections', e.tag, `${c.ports.find(x => x.id === q)!.label} is not connected`);
+  }
+  for (const c of r.calcs) if (c.warn) add('warning', 'Sizing', c.subject, `${c.title}: ${c.warn}`);
+  for (const l of r.lines) {
+    const rate = flangeRating(l.mat.includes('316') ? 'SS' : 'CS', l.rating, l.dt);
+    if (Number.isNaN(rate) || rate < l.dp) add('error', 'Piping class', l.tag, `Design ${C(l.dp)} barg at ${l.dt} degC exceeds the Class ${l.rating} rating`);
+    if (!l.adequate) add('warning', 'Line sizing', l.tag, 'Outside the velocity, pressure-drop or wall-thickness criteria; use parallel lines or a larger size');
+  }
+  // Layout
+  const majors = r.equipment.filter(e => !isNode(e.type));
+  for (let i = 0; i < majors.length; i++) for (let j = i + 1; j < majors.length; j++) {
+    const a = majors[i], b = majors[j]; let min = Infinity, over = false;
+    for (const x of a.boxes) for (const y of b.boxes) { const dx = Math.max(0, x.min[0] - y.max[0], y.min[0] - x.max[0]), dy = Math.max(0, x.min[1] - y.max[1], y.min[1] - x.max[1]), dz = Math.max(0, x.min[2] - y.max[2], y.min[2] - x.max[2]); min = Math.min(min, Math.hypot(dx, dy)); if (!dx && !dy && !dz) over = true; }
+    if (over) add('error', 'Layout', `${a.tag} / ${b.tag}`, 'Equipment envelopes overlap');
+    else if (min < 1.5 && Math.abs(a.el - b.el) < 1) add('warning', 'Layout', `${a.tag} / ${b.tag}`, `Clear distance ${min.toFixed(1)} m is below 1.5 m access`);
+  }
+  if (withPiping) {
+    const pp = piping(p);
+    for (const c of pp.clashes) add(c.hard ? 'error' : 'warning', 'Clash', `${c.a} / ${c.b}`, `${c.hard ? 'Hard clash' : 'Clearance below 25 mm'} at E ${c.at[0].toFixed(1)}, N ${c.at[1].toFixed(1)}, EL ${c.at[2].toFixed(1)}`);
+    for (const q of pp.runs.values()) { if (q.fallback) add('error', 'Routing', q.line.tag, 'No clear route found; shown on a default path'); { const e = 2 * elbow(q.line.size) / 1000, short = q.pts.slice(2, -1).filter((v, i) => dist(v, q.pts[i + 1]) < e - 0.001).length; if (short) add('warning', 'Routing', q.line.tag, `${short} offset${short > 1 ? 's' : ''} too short for back-to-back long-radius elbows`); }
+      if (q.unplaced.length) add('warning', 'Routing', q.line.tag, `Not enough straight pipe for ${q.unplaced.map(i => i.tag).join(', ')}`); }
+  }
+  return out.sort((a, b) => 'ewi'.indexOf(a.level[0]) - 'ewi'.indexOf(b.level[0]));
+}

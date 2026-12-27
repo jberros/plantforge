@@ -1,0 +1,108 @@
+/** The plant model. Everything the app issues is derived from a `Project`. */
+
+export type EqType =
+  | 'bl_in' | 'bl_out' | 'tee' | 'vessel_v' | 'vessel_h' | 'column' | 'tank' | 'pump'
+  | 'compressor' | 'hx' | 'aircooler' | 'heater' | 'reactor' | 'filter';
+
+export type Phase = 'L' | 'V' | 'M';
+export type ProjectPhase = 'Concept' | 'FEED' | 'EPC' | 'EPCm';
+export type Industry = 'Oil & Gas' | 'Petrochemicals' | 'Chemicals';
+export type Vec3 = [number, number, number];
+
+/** Numeric parameters the user has fixed. Anything absent is sized by the app. */
+export type Params = Record<string, number>;
+
+export interface Equipment {
+  id: string;
+  tag: string;
+  type: EqType;
+  service: string;
+  /** Position on the PFD, mm on an A1 sheet (centre of the symbol). */
+  x: number; y: number;
+  /** Plant coordinates in metres: East, North; base elevation above grade. */
+  e: number; n: number; el: number;
+  rot: 0 | 90 | 180 | 270;
+  params: Params;
+  material: string;
+  /** Overrides; undefined = derived from operating conditions. barg and degC. */
+  designP?: number; designT?: number;
+  spared?: boolean;
+  /** Placed on the plot by the app and free to move; cleared once the user sets a position */ autoPos?: boolean;
+  insulated?: boolean;
+}
+
+export interface Stream {
+  phase: Phase;
+  /** kg/h */ flow: number;
+  /** degC */ t: number;
+  /** barg */ p: number;
+  /** kg/m3; vapour density is calculated from MW and Z when omitted */ rho?: number;
+  /** cP */ mu: number;
+  mw?: number; z?: number;
+  /** Component name -> kg/h */
+  comp: Record<string, number>;
+}
+
+export type ItemKind = 'gate' | 'globe' | 'ball' | 'butterfly' | 'check' | 'strainer' | 'cv' | 'sdv' | 'fe' | 'blind';
+
+export interface LineItem {
+  id: string; kind: ItemKind; tag: string;
+  /** Which end of the line it sits near (decides the P&ID sheet that shows it). */
+  side: 'from' | 'to';
+  loop?: string; fail?: 'FC' | 'FO' | 'FL';
+  auto?: boolean;
+}
+
+export interface Line {
+  id: string;
+  /** Stream number, also the line sequence number */ no: number;
+  from: { eq: string; port: string };
+  to: { eq: string; port: string };
+  fluid: string;
+  stream: Stream;
+  items: LineItem[];
+  /** NPS inches; undefined = sized */ nps?: number;
+  cls?: string;
+  insulation: 'N' | 'H' | 'C' | 'P';
+  desc?: string;
+}
+
+export type InstLoc = 'field' | 'dcs' | 'sis' | 'local';
+
+export interface Instrument {
+  id: string;
+  /** Functional letters, e.g. LT, PSV, TIC */ fn: string;
+  loop: string;
+  loc: InstLoc;
+  /** What it measures or protects */ on: { kind: 'eq' | 'line'; id: string };
+  service: string;
+  /** Final element tag it drives */ acts?: string;
+  auto?: boolean;
+}
+
+export interface DocControl { rev: string; status: DocStatus; date: string; by: string; note?: string }
+export type DocStatus = 'Not started' | 'In progress' | 'IDC' | 'IFR' | 'IFA' | 'IFD' | 'IFC' | 'As-built';
+
+export interface Rack { e0: number; e1: number; n: number; width: number; el: number }
+
+export interface Basis {
+  site: string; ambientMin: number; ambientMax: number; ambientDesign: number;
+  windSpeed: number; seismic: string; soilBearing: number; corrosionAllowance: number; designLife: number;
+  codes: { vessels: string; piping: string; tanks: string; pumps: string; exchangers: string; electrical: string; relief: string };
+  voltageMV: number; voltageLV: number; frequency: number;
+  northDeg: number;
+}
+
+export interface Project {
+  schema: 1;
+  id: string; name: string; number: string; client: string; contractor: string; location: string;
+  industry: Industry; phase: ProjectPhase; unit: string; area: number;
+  description: string;
+  basis: Basis; rack: Rack;
+  equipment: Equipment[]; lines: Line[]; instruments: Instrument[];
+  docs: Record<string, DocControl>;
+  /** True once valves or instruments have been edited by hand; rules then stop rewriting them */ rulesLocked?: boolean;
+  updated: string;
+}
+
+export const isNode = (t: EqType) => t === 'bl_in' || t === 'bl_out' || t === 'tee';
