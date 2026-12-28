@@ -35,7 +35,7 @@ export function shiftItem(p: Project, id: string, by: -1 | 1): Project {
   if (!n) return p; if (n.side !== o[i].side) return done(withLine(p, f.line.id, () => o.map(q => q.id === id ? { ...q, side: n.side } : q)));
   const x = [...o]; [x[i], x[i + by]] = [x[i + by], x[i]]; return done(withLine(p, f.line.id, () => x));
 }
-export function patchItem(p: Project, id: string, o: Partial<Pick<LineItem, 'tag' | 'kind' | 'fail'>>): Result {
+export function patchItem(p: Project, id: string, o: Partial<Pick<LineItem, 'tag' | 'kind' | 'fail' | 'body' | 'rated'>>): Result {
   const f = findItem(p, id); if (!f) return { ok: false, error: 'This item no longer exists.' };
   if (o.tag !== undefined) { const t = o.tag.trim().toUpperCase(); if (!/^[A-Z][A-Z0-9]*-[A-Z0-9./]{1,12}$/.test(t)) return { ok: false, error: 'Write a tag as letters, a dash and a number, such as HV-1001.' }; if (t !== f.item.tag && allTags(p).has(t)) return { ok: false, error: `${t} is already used.` }; o = { ...o, tag: t }; }
   if (o.kind && o.kind !== f.item.kind && f.item.tag.startsWith(`${PREFIX[f.item.kind]}-`) && PREFIX[o.kind] !== PREFIX[f.item.kind]) { const t = `${PREFIX[o.kind]}-${f.item.tag.split('-').slice(1).join('-')}`; if (!allTags(p).has(t)) o = { ...o, tag: t }; }

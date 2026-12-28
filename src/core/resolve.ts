@@ -2,8 +2,9 @@
 import type { Equipment, Line, Project, Stream } from './types';
 import { isNode } from './types';
 import { CATALOG, isVessel, localBoxes, localNozzles, toWorld, boxToWorld, type Box, type Nozzle } from './catalog';
+import { estimate, gasShare, turndown, valveCase, type ValveCase } from './valve';
 import * as C from './calc';
-import { family, pickRating, pipeClass, plateMat, allowable, od, wall, pipeMass, npsLabel, nextMotor, NPS, BODY_CV, type Sch } from './data';
+import { family, pickRating, pipeClass, plateMat, allowable, od, wall, pipeMass, npsLabel, nextMotor, NPS, type Sch } from './data';
 
 export interface CalcRow { label: string; value: string; unit?: string; note?: string }
 export interface CalcSheet { id: string; subject: string; title: string; ref: string; rows: CalcRow[]; result: string; warn?: string }
@@ -26,6 +27,7 @@ export interface RLine extends Line {
   dp: number; dt: number; testP: number; reqThk: number; mass: number; fromEq: Equipment; toEq: Equipment;
   /** Nozzle sizes at each end; smaller than the line at pumps */ ends: { from: number; to: number };
   /** Control valve body sizes by tag */ body: Record<string, number>;
+  /** Body and trim picked before the pipe is routed */ valves: Record<string, ValveCase>;
 }
 export interface Resolved { project: Project; eq: Map<string, REq>; equipment: REq[]; lines: RLine[]; line: Map<string, RLine>; calcs: CalcSheet[] }
 
@@ -62,8 +64,10 @@ function build(p: Project): Resolved {
     }));
     e.boxes = localBoxes(e.type, e.dims).map(b => boxToWorld(b, e));
   }
-  const equipment = [...eq.values()];
-  return { project: p, eq, equipment, lines: rl, line, calcs: [...equipment.flatMap(e => e.calcs), lineCalc(rl), ...cvCalcs(rl)] };
+  const equipment = [...eq.values()], res: Resolved = { project: p, eq, equipment, lines: rl, line, calcs: [...equipment.flatMap(e => e.calcs), lineCalc(rl)] };
+  for (const l of rl) { l.fromEq = eq.get(l.from.eq)!; l.toEq = eq.get(l.to.eq)!; }
+  for (const l of rl) for (const i of l.items) if (i.kind === 'cv') { const v = valveCase(res, l, i, estimate, turndown(p) / 100, gasShare(res, l)); l.valves[i.tag] = v; l.body[i.tag] = Math.min(v.pick.body, l.size); v.pick.body = l.body[i.tag]; }
+  return res;
 }
 
 function sizeEquipment(e: Equipment, p: Project, ins: Line[], outs: Line[]): REq {
@@ -312,14 +316,12 @@ function sizeLineItem(l: Line, p: Project, eq: Map<string, REq>): RLine {
   const out: RLine = {
     ...l, size: nps, sch: sc.sch, reqThk: sc.req, clsCode: cls.code, rating, mat: cls.pipe, od: od(nps), thk: wall(nps, sc.sch), rho, hyd, crit,
     adequate: s0.adequate && sc.adequate, dp, dt, testP: r2(1.5 * dp * Math.min(6.5, allowable(cls.pipe, 38) / allowable(cls.pipe, dt))),
-    mass: pipeMass(nps, sc.sch), fromEq: a, toEq: b, tag: `${npsLabel(nps)}"-${l.fluid}-${p.area + l.no}-${cls.code}${ins}`, ends: { from: nps, to: nps }, body: {},
+    mass: pipeMass(nps, sc.sch), fromEq: a, toEq: b, tag: `${npsLabel(nps)}"-${l.fluid}-${p.area + l.no}-${cls.code}${ins}`, ends: { from: nps, to: nps }, body: {}, valves: {},
   };
   // Pump nozzles and control valve bodies are often smaller than the line: up to two sizes, never below NPS 1
   const least = NPS[Math.max(NPS.indexOf(1), NPS.indexOf(nps) - 2)], sizes = NPS.filter(n => n >= least && n <= nps), q = l.stream.flow * 1.1 / rho / 3600;
   const noz = (v: number) => sizes.find(n => q / (Math.PI / 4 * ((od(n) - 2 * wall(n, '40')) / 1000) ** 2) <= v) ?? nps;
   if (b.type === 'pump') out.ends.to = noz(2.5); if (a.type === 'pump') out.ends.from = noz(4.5);
-  for (const c of cvSizing(out)) out.body[c.tag] = BODY_CV.find(([n, cv]) => n >= least && cv >= c.cv / 0.7)?.[0] ?? nps;
-  for (const k of Object.keys(out.body)) out.body[k] = Math.min(out.body[k], nps);
   return out;
 }
 const lineFamily = (l: Line, a: Equipment, b: Equipment) => {
@@ -333,22 +335,4 @@ function lineCalc(ls: RLine[]): CalcSheet {
     rows: ls.map(l => ({ label: l.tag, value: `${f(l.hyd.v)} m/s, ${f(l.hyd.dp100)} bar/100 m`, unit: '', note: `${C.LIMITS[l.crit].text}. Wall ${f(l.thk)} mm, ${f(l.reqThk)} mm required${l.adequate ? '' : '. NOT ADEQUATE'}` })),
     result: `${ls.length} lines, ${ls.filter(l => !l.adequate).length} outside criteria`,
   };
-}
-
-export interface CvSizing { tag: string; line: RLine; cv: number; dp: number; p1: number }
-export function cvSizing(l: RLine): CvSizing[] {
-  return l.items.filter(i => i.kind === 'cv').map(i => {
-    const p1 = l.stream.p + C.PATM, dp = Math.max(0.7, 0.25 * p1), q = l.stream.flow * 1.1;
-    const cv = l.stream.phase === 'V' ? C.cvGas(q, p1, p1 - dp, l.rho) : C.cvLiquid(q / l.rho, l.rho / 1000, dp);
-    return { tag: i.tag, line: l, cv, dp, p1 };
-  });
-}
-function cvCalcs(ls: RLine[]): CalcSheet[] {
-  return ls.flatMap(cvSizing).map(c => ({
-    id: `CV-${c.tag}`, subject: c.tag, title: 'Control valve coefficient', ref: 'IEC 60534-2-1, preliminary',
-    rows: [
-      { label: 'Line', value: c.line.tag }, { label: 'Design flow (110 %)', value: f(c.line.stream.flow * 1.1), unit: 'kg/h' }, { label: 'Density', value: f(c.line.rho), unit: 'kg/m3' },
-      { label: 'Inlet pressure', value: f(c.p1), unit: 'bar(a)' }, { label: 'Assumed pressure drop', value: f(c.dp), unit: 'bar', note: 'Greater of 0.7 bar or 25 % of inlet; replace with the hydraulic result' }, { label: 'Required Cv', value: f(c.cv) },
-    ], result: `Cv ${f(c.cv)}; select a valve at 60 to 80 % travel`, warn: c.line.stream.phase === 'M' ? 'Two-phase inlet: sized as liquid, needs a two-phase method.' : undefined,
-  }));
 }

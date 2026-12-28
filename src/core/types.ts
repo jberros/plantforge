@@ -51,6 +51,7 @@ export interface LineItem {
   /** Which end of the line it sits near (decides the P&ID sheet that shows it). */
   side: 'from' | 'to';
   loop?: string; fail?: 'FC' | 'FO' | 'FL';
+  /** Control valve body, NPS, and rated Cv when fixed by the user */ body?: number; rated?: number;
   auto?: boolean;
 }
 
@@ -110,6 +111,10 @@ export interface FireConfig {
   buildings?: FireBuilding[];
 }
 
+/** Zone distances in metres. Lists run low, moderate, high. */
+export interface HacRadii { vessel: number; pump: [number, number, number]; grade: [number, number, number]; light: [number, number, number]; lightUp: [number, number, number]; vent1: number; vent2: number; shell: number; joint: number; jointLight: number }
+export interface HacConfig { radii?: Partial<HacRadii>; /** Release size per pump or compressor, 0 low to 2 high */ mag?: Record<string, 0 | 1 | 2> }
+
 export interface Rack { e0: number; e1: number; n: number; width: number; el: number }
 
 export interface Basis {
@@ -118,6 +123,7 @@ export interface Basis {
   codes: { vessels: string; piping: string; tanks: string; pumps: string; exchangers: string; electrical: string; relief: string };
   voltageMV: number; voltageLV: number; frequency: number;
   northDeg: number;
+  /** Lowest flow the control valves must handle, percent of normal */ turndown?: number;
   /** Built-up plus superimposed back pressure at relief valve outlets, barg */ flareBackP?: number;
 }
 
@@ -131,6 +137,7 @@ export interface Project {
   docs: Record<string, DocControl>;
   relief?: Record<string, ReliefInput>;
   fire?: FireConfig;
+  hac?: HacConfig;
   /** True once valves or instruments have been edited by hand; rules then stop rewriting them */ rulesLocked?: boolean;
   updated: string;
 }

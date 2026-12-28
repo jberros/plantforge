@@ -7,8 +7,10 @@ import { legs, legTag, piping } from './piping';
 import { elbow, flangeRating } from './data';
 import { dist } from './router';
 import { pumpHydraulics } from './hydraulics';
+import { controlValves } from './cv';
 import { openCases, relief } from './relief';
 import { fire } from './fire';
+import { hac } from './hac';
 import { C } from './checkutil';
 
 export interface Issue { level: 'error' | 'warning' | 'info'; area: string; subject: string; text: string }
@@ -60,6 +62,8 @@ export function checks(p: Project, withPiping = true): Issue[] {
   }
   if (withPiping) {
     const pp = piping(p);
+    for (const i of hac(p).issues) add(i.level, 'Hazardous areas', i.subject, i.text);
+    for (const v of controlValves(p)) if (v.warn) add('warning', 'Control valves', v.tag, v.warn);
     for (const h of pumpHydraulics(p)) if (h.calc.warn) add('warning', 'Pump hydraulics', h.pump.tag, h.calc.warn);
     for (const c of pp.clashes) add(c.hard ? 'error' : 'warning', 'Clash', `${c.a} / ${c.b}`, `${c.hard ? 'Hard clash' : 'Clearance below 25 mm'} at E ${c.at[0].toFixed(1)}, N ${c.at[1].toFixed(1)}, EL ${c.at[2].toFixed(1)}`);
     for (const q of [...pp.runs.values()].flatMap(legs)) { if (q.fallback) add('error', 'Routing', legTag(q), 'No clear route found; shown on a default path'); { const e = 2 * elbow(q.line.size) / 1000, short = q.pts.slice(2, -1).filter((v, i) => dist(v, q.pts[i + 1]) < e - 0.001).length; if (short) add('warning', 'Routing', legTag(q), `${short} offset${short > 1 ? 's' : ''} too short for back-to-back long-radius elbows`); }

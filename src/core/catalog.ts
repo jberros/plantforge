@@ -13,7 +13,7 @@ const p = (id: string, label: string, x: number, y: number, dir: Dir2, io: Port[
 
 export const CATALOG: Record<EqType, CatalogEntry> = {
   bl_in: { type: 'bl_in', name: 'Battery limit, incoming', prefix: 'BL', w: 34, h: 12, ports: [p('o', 'Outlet', 17, 0, 'R', 'out')], inputs: [['pmax', 'Maximum source pressure', 'barg', null]] },
-  bl_out: { type: 'bl_out', name: 'Battery limit, outgoing', prefix: 'BL', w: 34, h: 12, ports: [p('i', 'Inlet', -17, 0, 'L', 'in')], inputs: [] },
+  bl_out: { type: 'bl_out', name: 'Battery limit, outgoing', prefix: 'BL', w: 34, h: 12, ports: [p('i', 'Inlet', -17, 0, 'L', 'in')], inputs: [['preq', 'Pressure needed here', 'barg', null]] },
   tee: { type: 'tee', name: 'Tee / junction', prefix: 'T', w: 3, h: 3, ports: [p('a', 'A', -1.5, 0, 'L'), p('b', 'B', 1.5, 0, 'R'), p('c', 'C', 0, -1.5, 'U'), p('d', 'D', 0, 1.5, 'D')], inputs: [] },
   vessel_v: {
     type: 'vessel_v', name: 'Vertical vessel', prefix: 'V', w: 24, h: 62,

@@ -1,8 +1,10 @@
 /** Lists and schedules extracted from the model. */
 import type { Project } from '../core/types';
 import { isNode } from '../core/types';
-import { resolve, cvSizing, rhoOf, type REq } from '../core/resolve';
+import { resolve, rhoOf, type REq } from '../core/resolve';
 import { legs, mto, piping, pumpItems } from '../core/piping';
+import { controlValves, flowState } from '../core/cv';
+import { turndown } from '../core/valve';
 import { fluid, npsLabel, pipeClass, PIPE_CLASSES } from '../core/data';
 import { sig } from '../core/calc';
 import { contingencies, relief } from '../core/relief';
@@ -111,11 +113,12 @@ export const pipeClasses = (p: Project): Doc => { const used = new Set(resolve(p
 
 export const causeEffect = (p: Project): Doc => { const t = trips(p), fx = [...new Set(t.flatMap(x => x.effects))]; return { key: 'CE', title: 'Cause and effect chart', landscape: true, blocks: [table(['Cause', 'Service', ...fx], t.map(x => [instTag(x.cause), x.cause.service, ...fx.map(e => x.effects.includes(e) ? 'X' : '')])), note('Proposed by rule from the P&ID connections. Trip actions, set points, voting and SIL targets come from the HAZOP and LOPA.')] }; };
 
-export const instrumentSheets = (p: Project): Doc => { const r = resolve(p); return { key: 'IDS', title: 'Control and relief valve datasheets', landscape: true, blocks: [
-  table(['Tag', 'Line', 'NPS', 'Fluid', 'Phase', 'Flow kg/h', 'Design flow kg/h', 'P1 bar(a)', 'dP bar', 'T degC', 'Density kg/m3', 'Viscosity cP', 'Required Cv', 'Body NPS', 'Fails', 'Body / rating'], r.lines.flatMap(l => cvSizing(l).map(c => [c.tag, l.tag, npsLabel(l.size), fluid(l.fluid).name, l.stream.phase, Math.round(l.stream.flow), Math.round(l.stream.flow * 1.1), f(c.p1), f(c.dp), l.stream.t, f(l.rho), l.stream.mu, f(c.cv), npsLabel(l.body[c.tag] ?? l.size), l.items.find(i => i.tag === c.tag)?.fail ?? '-', `${l.mat.includes('316') ? 'CF3M' : 'WCB'}, Class ${l.rating}`])), 'Control valves'),
+export const instrumentSheets = (p: Project): Doc => { const r = resolve(p), cvs = controlValves(p); return { key: 'IDS', title: 'Control and relief valve datasheets', landscape: true, blocks: [
+  table(['Tag', 'Line', 'Fluid', 'T degC', 'Density kg/m3', 'Viscosity cP', 'Flow kg/h', 'P1 bar(a)', 'P2 bar(a)', 'dP bar', 'Required Cv', 'Travel %', 'Rated Cv', 'Body NPS', 'Line NPS', 'Condition', 'Fails', 'Body / rating'], cvs.map(v => { const { min, norm, max } = v.points, l = v.line, t = (g: (q: typeof min) => number) => [min, norm, max].map(q => f(g(q))).join(' / '); return [v.tag, l.tag, fluid(l.fluid).name, l.stream.t, f(l.rho), l.stream.mu, t(q => q.flow), t(q => q.p1), t(q => q.p2), t(q => q.dp), t(q => q.f.cv), t(q => q.travel), f(v.pick.rated), npsLabel(v.pick.body), npsLabel(l.size), flowState(max, l.stream.phase) + (v.sys.assumed ? ', dP assumed' : ''), v.item.fail ?? '-', `${l.mat.includes('316') ? 'CF3M' : 'WCB'}, Class ${l.rating}`]; }), 'Control valves'),
+  note(`Flows, pressures, Cv and travel are given at ${turndown(p)} / 100 / 110 % of normal flow. Trim: equal percentage, 50:1.`),
   table(['Tag', 'Line', 'NPS', 'Rating', 'Design barg / degC', 'Fails', 'Closing time', 'Seat leakage', 'Actuator'], r.lines.flatMap(l => l.items.filter(i => i.kind === 'sdv').map(i => [i.tag, l.tag, npsLabel(l.size), `Class ${l.rating}`, `${f(l.dp)} / ${l.dt}`, i.fail ?? 'FC', `${Math.max(2, Math.ceil(l.size))} s max`, 'Tight shut-off', 'Pneumatic, spring return'])), 'Shutdown valves'),
   table(['Tag', 'Protects', 'Set barg', 'Relieving kPa(a)', 'Governing case', 'Phase', 'Load kg/h', 'T degC', 'Area mm2', 'Qty', 'Orifice', 'NPS', 'Type', 'Back pressure %'], relief(p).devices.filter(d => !d.isVent).map(d => [d.tag, d.protects, f(d.set), d.gov ? Math.round(d.gov.P1) : '-', d.gov?.name ?? 'Open', d.gov ? { V: 'Vapour', L: 'Liquid', M: 'Two-phase' }[d.gov.phase!] : '-', d.gov ? Math.round(d.gov.W) : '-', d.gov ? Math.round(d.gov.T) : '-', d.gov ? f(d.area) : '-', d.count, d.orifice, d.size, d.type, f(d.backPct)]), 'Relief valves'),
-  note('Control-valve pressure drops are assumed (greater of 0.7 bar or 25 % of inlet pressure). Replace them with the hydraulic calculation before enquiry.')] }; };
+  note('Control valve pressures come from the routed pipe, vessel pressures and pump curve. Where the downstream pressure is not known the drop is assumed: greater of 0.7 bar or 25 % of inlet. Exchangers count as 0.5 bar until the rating is known.')] }; };
 
 export const documentRegister = (p: Project): Doc => ({ key: 'MDR', title: 'Master document register', landscape: true, blocks: [table(['Document number', 'Title', 'Discipline', 'Rev', 'Status', 'Date', 'Prepared by', 'Source'], inPhase(p).map(i => [i.number, i.title, i.type.disc, i.control.rev, i.control.status, i.control.date || '-', i.control.by || '-', { generated: 'Generated here', starter: 'First draft here', external: 'Prepared elsewhere' }[i.type.source]]))] });
 export { isRotating };

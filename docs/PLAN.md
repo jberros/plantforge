@@ -29,7 +29,7 @@ The central idea is **model once, issue everything**. The user defines equipment
 | Mechanical | Datasheet per item | Specifications: vessels, tanks, exchangers, rotating, coating and insulation | |
 | Piping | Plot plan, 3D model, line list, material classes, valve list, take-off, isometrics with PCF | Fabrication and testing specification | Stress analysis, general arrangements, support drawings |
 | Instrument | Index, I/O list, control, shutdown and relief valve datasheets | Cause and effect, specification | Loop diagrams, hook-ups |
-| Electrical | Load list, single-line diagram | Cable schedule, specification | Area classification |
+| Electrical | Load list, single-line diagram, hazardous area plan, sections and source schedule | Cable schedule, specification | |
 | Civil | Foundation loading schedule | Specification | Geotechnical report, foundation and steel drawings |
 | HSE | | HAZOP worksheet | SIL and environmental studies |
 | Fire protection | Design basis, layout, P&IDs for water storage and pumps, ring main and foam, detection layout, calculations, equipment list and take-off, datasheets | Cause and effect, fireproofing schedule, specification | Fire and explosion risk assessment, detector mapping |
@@ -51,6 +51,9 @@ flowchart LR
   R --> P[3D routing<br>placement, clashes]
   R --> F[Fire protection<br>zones, demand, ring main]
   F --> D & T
+  P --> V[Control valves<br>pressure, body, trim]
+  P --> Z2[Hazardous areas<br>sources, zones]
+  V & Z2 --> D & T
   P --> H[Pump hydraulics<br>NPSH, system curve]
   H --> D & T
   R --> D[Drawings] & T[Lists and documents]
@@ -68,6 +71,8 @@ flowchart LR
 | Relief | `src/core/relief.ts` | Overpressure cases, loads, areas, governing case, flare loads, tank vents |
 | Piping | `src/core/router.ts`, `piping.ts` | Orthogonal A* routing, component placement, clash check, take-off, PCF |
 | Hydraulics | `src/core/hydraulics.ts` | Pump suction and discharge losses on the routed pipe, NPSH, system curve |
+| Control valves | `src/core/valve.ts`, `cv.ts` | Pressures around each valve, IEC sizing, body and trim, check with the routed pipe |
+| Hazardous areas | `src/core/hac.ts` | Sources of release, zone volumes, gas group, temperature class, equipment protection level |
 | Fire protection | `src/core/fire.ts`, `fireedit.ts` | Hazards, zones, demand, ring main network, pumps, foam, sprinklers, detection, layout and its edits |
 | Drawings | `src/drawings/` | One primitive format, rendered to SVG, PDF and DXF |
 | Documents | `src/docs/` | One block format, rendered on screen and to PDF, Word, Excel |
@@ -95,7 +100,8 @@ Design choices:
 | Relief loads | API 521: external fire, blocked vapour and liquid outlets, control valve failure, gas blowby, loss of cooling, reflux or power, excess heat, tube rupture (10/13 rule), thermal expansion, blocked compressor discharge |
 | Relief areas | API 520 Part I: critical and subcritical vapour, liquid with viscosity correction, two-phase by the omega method (frozen flow); API 526 orifices |
 | Tank vents | API 2000: normal breathing and emergency fire venting |
-| Control valves | IEC 60534 / ISA-75, assumed pressure drop |
+| Control valves | IEC 60534-2-1 liquid and gas equations with choked-flow limits (FL 0.9, xT 0.72), at low, 100 % and 110 % flow; equal-percentage trim, 50:1; pressures from vessels, pump curve and routed pipe. Two-phase inlets add the gas and liquid coefficients |
+| Hazardous areas | Source-of-release method with typical distances. Release size by pressure (100 / 500 psi) and flow (100 / 500 US gpm). Zones are true volumes, joined on the drawings and cut for the sections |
 | Pump suction and system curve | Darcy-Weisbach on the routed length plus equivalent lengths of fittings, 110 % flow, lowest working level |
 | Fire zones | Flammable equipment closer than 15 m is one zone, up to 30 m a side; each tank with its bund is a zone; one fire at a time |
 | Water spray | NFPA 15 and API RP 2030 rates: 10.2 L/min.m2 on vessels and exchangers, 20.4 on pumps and compressors, 4.1 on tank shells |
@@ -109,12 +115,12 @@ Design choices:
 | Stage | Scope | Done when |
 | --- | --- | --- |
 | **1. Working core (released, 0.1)** | Everything marked generated or draft in section 3, three sample projects, export package | Tests pass, sample projects have no open checks, exported files open in independent readers |
-| **2. Engineering depth (in progress, 0.3)** | Done: relief cases, P&ID editing on the sheet, reducers and branch fittings, standby pump piping, pump NPSH and system curves, fire protection. Next: control-valve sizing from the system curve, vessel nozzle reinforcement, wind and seismic, loop diagrams, area classification, foundation drawings | A discipline lead signs off each method against a benchmark job |
+| **2. Engineering depth (in progress, 0.4)** | Done: relief cases, P&ID editing on the sheet, reducers and branch fittings, standby pump piping, pump NPSH and system curves, fire protection, control valve sizing from the system, hazardous area classification. Next: company rule sets kept outside the repository, tank farm design (spacing, bund volume, tank nozzles), vessel nozzle reinforcement, wind and seismic, loop diagrams, foundation drawings | A discipline lead signs off each method against a benchmark job |
 | **3. Team and control** | Server and database, accounts and roles, check and approve workflow, transmittals, comments, model history and revision clouds, multi-unit projects | Two disciplines work on one project with an audit trail |
 | **4. Connections** | DEXPI / ISO 15926 P&ID exchange, IFC and STEP export, HYSYS / Aspen Plus / DWSIM import, CAESAR II neutral file, Primavera and MS Project, supplier catalogues | Round trip with one tool in each group |
 | **5. Commercial and construction** | Cost estimate, WBS and schedule, bid tabulation, expediting, work packages, weld and test-pack tracking, commissioning systems | One pilot EPCm package run end to end |
 
-Suggested order for the rest of stage 2: control-valve sizing from the system curve, area classification, vessel nozzles with wind and seismic.
+Suggested order for the rest of stage 2: company rule sets, tank farm design, vessel nozzles with wind and seismic.
 
 ## 7. Quality and risk
 
@@ -127,12 +133,14 @@ Suggested order for the rest of stage 2: control-valve sizing from the system cu
 | Large models slow the browser | Results are cached and recalculated only when geometry changes. Routing moves to a worker in stage 2 |
 | Loss of data in browser storage | Project file save and open, moved to a server in stage 3 |
 
-## 8. Limits of version 0.3
+## 8. Limits of version 0.4
 
 - No thermodynamic simulation. Streams are typed in or imported from CSV; the app checks the mass balance.
 - One unit per project and one P&ID sheet per equipment item.
 - Reducers sit at pump nozzles and control valves. Other nozzles take the line size. Control-valve bypasses, steam traps and pipe supports are not modelled.
 - Pump curves have an assumed shape until the vendor curve is known. NPSH required is an input, 3 m if left blank.
+- Control valve noise is not calculated. Exchangers count as 0.5 bar and filters as 1 bar until they are rated. Where the pressure past the battery limit is not entered, the valve drop is assumed.
+- Hazardous areas cover outdoor plant with natural ventilation. Release rates, dilution and dispersion are not calculated; drains, sample points and pits must be added by hand.
 - Fire protection assumes one major fire, straight-line monitor throw and no obstructions. Spray, sprinkler and foam piping beyond the control valve uses fixed pressure allowances and is not clash-checked. Radiant heat, dispersion, explosion loads and drainage of fire water are not calculated.
 - Fluorine-free foams can need higher rates than the NFPA 11 minimum. The product listing decides.
 - Relief loads use normal flows, a design-pressure limit for battery-limit sources unless one is entered, and simplified properties. Two-phase areas leave out flashing. Runaway reaction needs test data entered by the user. Inlet pressure loss, outlet velocity and reaction force are not checked.

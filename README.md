@@ -2,7 +2,7 @@
 
 Model-driven engineering documents for Oil & Gas, Petrochemical and Chemical projects.
 
-Draw a process flow diagram, enter the streams, and the app issues the rest: P&IDs, plot plan, 3D model with routed pipes, isometrics, fire protection design, datasheets, specifications, requisitions, lists, HAZOP worksheet and document register. It covers Concept, FEED, EPC and EPCm phases.
+Draw a process flow diagram, enter the streams, and the app issues the rest: P&IDs, plot plan, 3D model with routed pipes, isometrics, fire protection design, hazardous area drawings, datasheets, specifications, requisitions, lists, HAZOP worksheet and document register. It covers Concept, FEED, EPC and EPCm phases.
 
 > **Preliminary engineering tool.** Results use simplified methods and assumed values. A qualified engineer must check every output before it is used for design, purchase or construction.
 
@@ -28,8 +28,9 @@ The app has no server. Projects are kept in the browser and can be saved as a JS
 4. On **P&ID**, tap a valve or instrument to edit it, drag it to move it, or add one from the list.
 5. On **Relief**, review the cases for each valve, exclude one with a reason, or add a load from another study.
 6. On **Fire**, review the design fires, set hazards and water spray, and move hydrants, monitors and detectors on the layout.
-7. Look at **Checks** for mass balance, sizing, rating, pump suction, relief, fire, layout and clash problems.
-8. Use **Project > Download all documents** to get the full package for the phase as one zip.
+7. On **Hazardous areas**, tap the plan to see the zone at a point, and enter your own distances.
+8. Look at **Checks** for mass balance, sizing, rating, pump suction, control valves, relief, fire, hazardous areas, layout and clash problems.
+9. Use **Project > Download all documents** to get the full package for the phase as one zip.
 
 ## What it issues
 
@@ -37,6 +38,7 @@ The app has no server. Projects are kept in the browser and can be saved as a JS
 | --- | --- |
 | PFD, P&ID, plot plan, single-line diagram, pump and system curves | PDF, DXF, SVG |
 | Fire protection layout, detection layout, P&IDs for fire water and foam | PDF, DXF, SVG |
+| Hazardous area plan and sections | PDF, DXF, SVG |
 | Isometrics | PDF, DXF, SVG, PCF |
 | 3D model | GLB |
 | Datasheets, specifications, requisitions, lists, calculations, registers | PDF, Word, Excel, CSV |
@@ -56,6 +58,14 @@ The app reads which equipment holds flammable material from the stream compositi
 
 Every number has a calculation sheet. A fire engineer and the local authority must approve the zones, rates and layout.
 
+## Hazardous areas
+
+Zones 0, 1 and 2 are set by the source-of-release method: pump and compressor seals, vessels, tank vents and shells, bunds, valves and flanges. The app picks the gas group and temperature class from the stream components, draws the plan and up to three sections, and lists the protection each motor, valve and instrument needs. The distances are typical values and every one can be changed.
+
+## Control valves
+
+Pressure at each valve comes from the vessels, the pump curve and the routed pipe. The app sizes at low, normal and high flow, picks body and trim, and warns about choked, flashing or cavitating flow and about systems with too little pressure left. Enter the pressure needed at an outgoing battery limit on the PFD; without it the drop is assumed.
+
 ## Stream CSV
 
 Download the current table from **Streams** for the layout. Required columns are `stream, phase, flow_kgh, temperature_C, pressure_barg`. Phase is `L`, `V` or `M`. Any extra column is read as a component in kg/h.
@@ -63,8 +73,8 @@ Download the current table from **Streams** for the layout. Required columns are
 ## Code map
 
 ```
-src/core      model, sizing, P&ID rules, relief, pipe routing, pump hydraulics, fire protection, checks (no interface code)
-src/drawings  PFD, P&ID, plot plan, isometric, single-line, pump curve, fire protection; SVG and DXF output
+src/core      model, sizing, P&ID rules, relief, pipe routing, pump hydraulics, control valves, fire protection, hazardous areas, checks (no interface code)
+src/drawings  PFD, P&ID, plot plan, isometric, single-line, pump curve, fire protection, hazardous areas; SVG and DXF output
 src/docs      lists, datasheets, specifications, requisitions, register
 src/export    PDF, Word, Excel and package writers
 src/three     3D model and GLB

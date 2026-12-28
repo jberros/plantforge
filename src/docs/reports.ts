@@ -10,11 +10,14 @@ import { balances } from '../core/checks';
 import { mto } from '../core/piping';
 import { relief } from '../core/relief';
 import { pumpHydraulics } from '../core/hydraulics';
+import { controlValves } from '../core/cv';
 import { streamRows } from '../drawings/pfd';
 import { h, para, ul, table, kv, note, type Block, type Doc } from './doc';
 import { CATEGORIES, docNumber, docItem, pidKey } from './register';
 import * as L from './lists';
 import * as FP from './fire';
+import { hacSchedule } from './hac';
+import { hac } from '../core/hac';
 import { fire } from '../core/fire';
 import { spec } from './specs';
 
@@ -30,7 +33,8 @@ export function basisOfDesign(p: Project): Doc {
     h('4 Design criteria'), kv([['Design life', `${b.designLife} years`], ['Design pressure', 'Operating + 10 % or + 1.8 bar, whichever is greater; 3.5 barg minimum'], ['Design temperature', 'Operating + 28 degC, 65 degC minimum'], ['Corrosion allowance', `${b.corrosionAllowance} mm carbon steel, 0 mm stainless steel`], ['Pump rated flow', '110 % of normal'], ['Exchanger area margin', '10 %'], ['Pump sparing', 'Two at 100 % where shown as A/B'], ['Utility design margin', '20 %']]),
     h('5 Codes and standards'), kv([['Pressure vessels', b.codes.vessels], ['Piping', b.codes.piping], ['Tanks', b.codes.tanks], ['Pumps', b.codes.pumps], ['Exchangers', b.codes.exchangers], ['Relief systems', b.codes.relief], ['Electrical', b.codes.electrical], ['Instrument identification', 'ISA-5.1'], ['Fire protection', 'NFPA 10, 11, 13, 15, 20, 22, 24, 30, 72; API RP 2030 and 2218']]),
     h('6 Utilities'), kv([['Fire water', `${n0(fire(p).govern.flow)} L/min at ${f(fire(p).station.pumps.p)} barg from two tanks, ${n0(fire(p).station.work)} m3 for ${fire(p).cfg.hours} h`], ['Power', `${b.voltageMV} V / ${b.voltageLV} V, 3 phase, ${b.frequency} Hz`], ...[...new Set(r.lines.filter(l => fluid(l.fluid).utility && l.fromEq.type === 'bl_in').map(l => l.fluid))].map(c => { const l = r.lines.find(q => q.fluid === c)!; return [fluid(c).name, `${f(l.stream.p)} barg, ${l.stream.t} degC`] as [string, string]; })]),
-    h('7 Open points'), ul('Confirm feed composition range, turndown and future capacity.', 'Confirm site seismic, soil, wind and rainfall data.', 'Confirm utility battery-limit conditions, including minimum and maximum values.', 'Confirm emission, effluent and noise limits with the authorities.', 'Replace the stream table with a validated process simulation.'),
+    h('7 Hazardous areas'), para(hac(p).sources.length ? `Classified in zones to IEC 60079-10-1. Electrical equipment in a zone suits gas group ${hac(p).group} and temperature class ${hac(p).tclass}.` : 'The unit handles no material that needs hazardous area classification.'),
+    h('8 Open points'), ul('Confirm feed composition range, turndown and future capacity.', 'Confirm site seismic, soil, wind and rainfall data.', 'Confirm utility battery-limit conditions, including minimum and maximum values.', 'Confirm emission, effluent and noise limits with the authorities.', 'Replace the stream table with a validated process simulation.'),
   ] };
 }
 
@@ -58,7 +62,7 @@ export function heatMassBalance(p: Project): Doc {
   out.push(note('Stream values are inputs, entered by hand or imported from a simulator. This app checks the mass balance; it does not simulate phase equilibrium or enthalpy.'));
   return { key: 'HMB', title: 'Heat and mass balance', landscape: true, blocks: out };
 }
-export const calculations = (p: Project): Doc => ({ key: 'CALC', title: 'Sizing calculations', blocks: [...resolve(p).calcs, ...pumpHydraulics(p).map(h => h.calc), ...relief(p).calcs].flatMap(c => [h(`${c.subject}: ${c.title}`, 2), para(`Method: ${c.ref}`), table(['Quantity', 'Value', 'Unit', 'Remark'], c.rows.map(r => [r.label, r.value, r.unit ?? '', r.note ?? ''])), para(`Result: ${c.result}`), ...(c.warn ? [note(c.warn)] : [])]) });
+export const calculations = (p: Project): Doc => ({ key: 'CALC', title: 'Sizing calculations', blocks: [...resolve(p).calcs, ...pumpHydraulics(p).map(h => h.calc), ...controlValves(p).map(v => v.calc), ...relief(p).calcs].flatMap(c => [h(`${c.subject}: ${c.title}`, 2), para(`Method: ${c.ref}`), table(['Quantity', 'Value', 'Unit', 'Remark'], c.rows.map(r => [r.label, r.value, r.unit ?? '', r.note ?? ''])), para(`Result: ${c.result}`), ...(c.warn ? [note(c.warn)] : [])]) });
 
 export function datasheet(p: Project, tag: string): Doc | null {
   const r = resolve(p), e = r.equipment.find(x => x.tag === tag && !isNode(x.type)); if (!e) return null;
@@ -134,7 +138,7 @@ export function hazop(p: Project): Doc {
   return { key: 'HAZOP', title: 'HAZOP worksheet', landscape: true, blocks };
 }
 
-const SIMPLE: Record<string, (p: Project) => Doc> = { FPB: FP.designBasis, FPC: FP.fireCalcs, FPE: FP.fireList, FPD: FP.fireSheets, FGC: FP.fireCauseEffect, PFP: FP.passiveList, BOD: basisOfDesign, PDESC: processDescription, HMB: heatMassBalance, CALC: calculations, HAZOP: hazop, EQL: L.equipmentList, LL: L.lineList, VL: L.valveList, MTO: L.mtoDoc, IL: L.instrumentIndex, IO: L.ioList, ELL: L.loadList, CABLE: L.cableSchedule, FDN: L.foundationList, UTIL: L.utilitySummary, RELIEF: L.reliefSummary, PMC: L.pipeClasses, CE: L.causeEffect, IDS: L.instrumentSheets, MDR: L.documentRegister };
+const SIMPLE: Record<string, (p: Project) => Doc> = { FPB: FP.designBasis, FPC: FP.fireCalcs, FPE: FP.fireList, FPD: FP.fireSheets, FGC: FP.fireCauseEffect, PFP: FP.passiveList, HACL: hacSchedule, BOD: basisOfDesign, PDESC: processDescription, HMB: heatMassBalance, CALC: calculations, HAZOP: hazop, EQL: L.equipmentList, LL: L.lineList, VL: L.valveList, MTO: L.mtoDoc, IL: L.instrumentIndex, IO: L.ioList, ELL: L.loadList, CABLE: L.cableSchedule, FDN: L.foundationList, UTIL: L.utilitySummary, RELIEF: L.reliefSummary, PMC: L.pipeClasses, CE: L.causeEffect, IDS: L.instrumentSheets, MDR: L.documentRegister };
 /** Any text or table document by register key; null when the key is a drawing or is prepared elsewhere. */
 export function getDoc(p: Project, key: string): Doc | null {
   const [k, sub] = key.split(':');

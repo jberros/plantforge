@@ -7,6 +7,7 @@ import { spareOffset } from './piping';
 import { relief } from './relief';
 import { applyRules } from './rules';
 import { cleanFire } from './fireedit';
+import { RADII } from './hac';
 
 export type Result = { ok: true; project: Project; id?: string } | { ok: false; error: string };
 const touch = (p: Project): Project => ({ ...p, updated: new Date().toISOString() });
@@ -114,6 +115,11 @@ export function importStreams(p: Project, text: string): Result & { count?: numb
   return { ok: true, count: patch.size, skipped, project: touch(settle({ ...p, lines: p.lines.map(l => patch.has(l.no) ? { ...l, stream: patch.get(l.no)! } : l) })) };
 }
 
+function cleanHac(c: unknown): Project['hac'] {
+  if (!c || typeof c !== 'object') return undefined; const x = c as { radii?: Record<string, unknown>; mag?: Record<string, unknown> }, ok = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0, o: NonNullable<Project['hac']> = {};
+  const r = Object.entries(x.radii ?? {}).filter(([k, v]) => k in RADII && (Array.isArray(RADII[k as 'pump']) ? Array.isArray(v) && v.length === 3 && v.every(ok) : ok(v))); if (r.length) o.radii = Object.fromEntries(r);
+  const m = Object.entries(x.mag ?? {}).filter(q => [0, 1, 2].includes(q[1] as number)); if (m.length) o.mag = Object.fromEntries(m) as Record<string, 0>; return Object.keys(o).length ? o : undefined;
+}
 /** Accepts only a file with the shape this app writes */
 export function parseProject(text: string): Result {
   let d: unknown; try { d = JSON.parse(text); } catch { return { ok: false, error: 'This file is not valid JSON.' }; }
@@ -122,7 +128,7 @@ export function parseProject(text: string): Result {
   const ids = new Set(p.equipment.map(e => e.id));
   if (p.equipment.some(e => !CATALOG[e.type] || typeof e.tag !== 'string' || typeof e.material !== 'string' || ![e.x, e.y, e.e, e.n, e.el].every(Number.isFinite) || !e.params)) return { ok: false, error: 'An equipment record in this file is damaged.' };
   if (p.lines.some(l => !ids.has(l.from?.eq) || !ids.has(l.to?.eq) || !l.stream?.comp || !Array.isArray(l.items) || !Number.isFinite(l.stream.flow))) return { ok: false, error: 'A line record in this file is damaged.' };
-  const q = { ...p, docs: p.docs ?? {}, fire: cleanFire(p.fire) };
+  const q = { ...p, docs: p.docs ?? {}, fire: cleanFire(p.fire), hac: cleanHac(p.hac) };
   // Files from before version 0.2 have no thermal, compressor or tank relief devices
   return { ok: true, project: !q.rulesLocked && relief(q).missing.length ? applyRules(q) : q };
 }

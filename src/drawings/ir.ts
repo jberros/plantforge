@@ -1,6 +1,6 @@
 /** Drawing primitives in millimetres on the sheet (origin top left, y down).
  *  Every drawing is built once as a Sheet, then rendered to SVG, PDF or DXF. */
-export type Layer = 'FRAME' | 'EQUIP' | 'PROCESS' | 'UTILITY' | 'INSTR' | 'SIGNAL' | 'TEXT' | 'DIM' | 'GRID' | 'STRUCT' | 'NOTE' | 'FIRE' | 'FOAM' | 'DETECT';
+export type Layer = 'FRAME' | 'EQUIP' | 'PROCESS' | 'UTILITY' | 'INSTR' | 'SIGNAL' | 'TEXT' | 'DIM' | 'GRID' | 'STRUCT' | 'NOTE' | 'FIRE' | 'FOAM' | 'DETECT' | 'ZONE0' | 'ZONE1' | 'ZONE2';
 export type Prim =
   | { t: 'poly'; pts: [number, number][]; l: Layer; w?: number; dash?: boolean; closed?: boolean; fill?: string }
   | { t: 'circle'; c: [number, number]; r: number; l: Layer; w?: number; fill?: string; dash?: boolean }
@@ -21,6 +21,7 @@ export const LAYERS: Record<Layer, [string, number, number]> = {
   FRAME: ['#111111', 0.35, 7], EQUIP: ['#111111', 0.5, 7], PROCESS: ['#1b4f9c', 0.6, 5], UTILITY: ['#1a7a45', 0.35, 3], INSTR: ['#111111', 0.25, 7],
   SIGNAL: ['#9a3412', 0.2, 1], TEXT: ['#111111', 0.18, 7], DIM: ['#5b6470', 0.18, 8], GRID: ['#c3c9d1', 0.13, 9], STRUCT: ['#7a6a55', 0.3, 30], NOTE: ['#9a3412', 0.18, 1],
   FIRE: ['#c0182b', 0.5, 1], FOAM: ['#b06a00', 0.45, 30], DETECT: ['#6d28a8', 0.3, 6],
+  ZONE0: ['#b3123b', 0.35, 1], ZONE1: ['#c56a00', 0.35, 30], ZONE2: ['#0b7285', 0.35, 4],
 };
 
 export class Pen {

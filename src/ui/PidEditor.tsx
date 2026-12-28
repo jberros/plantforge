@@ -8,7 +8,10 @@ import { pidKey } from '../docs/register';
 import { commit, toast } from './store';
 import { SheetView, type SheetEditor } from './SheetView';
 import { Exports } from './Exports';
-import { Pick, Text } from './fields';
+import { Num, Pick, Text } from './fields';
+import { controlValves, flowState } from '../core/cv';
+import { NPS, npsLabel } from '../core/data';
+import { sig } from '../core/calc';
 import { Empty, Stepper } from './Views';
 import type { Go } from './App';
 
@@ -55,9 +58,17 @@ function ItemPanel({ p, id, clear }: { p: Project; id: string; clear: () => void
   return <><h2>{i.tag}</h2><p className="sub">{KIND_NAMES.find(k => k[0] === i.kind)![1]}, stream {l.no}, {eq(l.from.eq)} to {eq(l.to.eq)}</p>
     <Text label="Tag" value={i.tag} onChange={v => apply(E.patchItem(p, id, { tag: v }))} /><Pick label="Type" value={i.kind} options={KIND_NAMES} onChange={v => apply(E.patchItem(p, id, { kind: v }))} />
     {(i.kind === 'cv' || i.kind === 'sdv') && <Pick label="On loss of air or signal" value={i.fail ?? 'FC'} options={FAIL} onChange={v => apply(E.patchItem(p, id, { fail: v as 'FC' }))} />}
+    {i.kind === 'cv' && <ValveFacts p={p} id={id} />}
     {i.kind === 'cv' && <p className={by.length ? '' : 'warn'}>{by.length ? `Driven by ${by.map(q => `${q.fn}-${q.loop}`).join(', ')}.` : 'No controller drives this valve. Select a controller and set its final element.'}</p>}
     <div className="row"><button onClick={() => commit(E.shiftItem(p, id, -1))}>Move upstream</button><button onClick={() => commit(E.shiftItem(p, id, 1))}>Move downstream</button></div>
     <button className="danger" onClick={() => { commit(E.removeItem(p, id)); clear(); toast(`${i.tag} deleted. Undo brings it back.`); }}>Delete {i.tag}</button></>;
+}
+function ValveFacts({ p, id }: { p: Project; id: string }) {
+  const v = controlValves(p).find(q => q.item.id === id); if (!v) return null; const { min, norm, max } = v.points, set = (o: { body?: number; rated?: number }) => apply(E.patchItem(p, id, o));
+  return <><dl className="facts"><div><dt>Selected</dt><dd>NPS {npsLabel(v.pick.body)}, Cv {sig(v.pick.rated)}</dd></div><div><dt>Travel, low / normal / high</dt><dd>{[min, norm, max].map(q => Math.round(q.travel)).join(' / ')} %</dd></div><div><dt>Pressure drop, normal</dt><dd>{sig(norm.dp)} bar{v.sys.assumed ? ', assumed' : ''}</dd></div><div><dt>Flow</dt><dd>{flowState(max, v.line.stream.phase)}</dd></div></dl>
+    {v.warn && <p className="warn">{v.warn}</p>}{v.info && <p>{v.info}</p>}
+    <div className="two"><Pick label="Body size" value={v.item.body ? String(v.item.body) : ''} options={[['', 'Calculated'], ...NPS.filter(n => n <= v.line.size && n >= 1).map(n => [String(n), `NPS ${npsLabel(n)}`] as [string, string])]} onChange={x => set({ body: x ? Number(x) : undefined })} /><Num label="Rated Cv" min={0.01} max={9000} optional value={v.item.rated} placeholder={sig(v.pick.rated)} onChange={x => set({ rated: x })} /></div>
+    <details><summary>Calculation</summary><table className="mini"><tbody>{v.calc.rows.map((w, k) => <tr key={k}><td>{w.label}{w.note && <em>{w.note}</em>}</td><td>{w.value} {w.unit}</td></tr>)}</tbody></table><p className="hint">{v.calc.ref}</p></details></>;
 }
 function InstPanel({ p, id, clear }: { p: Project; id: string; clear: () => void }) {
   const i = p.instruments.find(q => q.id === id); if (!i) return null; const mates = p.instruments.filter(q => q.loop === i.loop), tag = `${i.fn}-${i.loop}`, finals = [...p.lines.flatMap(l => l.items.filter(q => q.kind === 'cv').map(q => q.tag)), ...p.equipment.filter(e => ['compressor', 'aircooler', 'pump'].includes(e.type)).map(e => `SC-${e.tag}`)].sort(), ctl = /C$/.test(i.fn);

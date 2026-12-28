@@ -1,7 +1,8 @@
 /** Relief cases for every protected item: which cases apply, the load and area of each, and the governing one. */
 import type { Instrument, Project, ReliefInput } from './types';
-import { resolve, designP, cvSizing, rhoOf, type CalcRow, type CalcSheet, type REq, type RLine, type Resolved } from './resolve';
+import { resolve, designP, rhoOf, type CalcRow, type CalcSheet, type REq, type RLine, type Resolved } from './resolve';
 import { isVessel } from './catalog';
+import { gasShare, kOf } from './valve';
 import { fluid } from './data';
 import * as C from './calc';
 
@@ -21,13 +22,10 @@ export interface Relief { devices: Device[]; missing: { subject: string; text: s
 
 const FILL_LIMIT = 30; // minutes; an operator is taken to act within this time
 const TUBE_ID = 19.05 - 2 * 2.11; // mm
-/** Installed Cv over calculated Cv: the valve sits at about 70 % of capacity at design flow */
-const CV_MARGIN = 1 / 0.7;
 const BLOCK = new Set(['gate', 'globe', 'ball', 'butterfly', 'sdv', 'cv', 'blind']);
 const SIZES: Record<string, string> = { D: '1 x 2', E: '1 x 2', F: '1-1/2 x 2', G: '1-1/2 x 3', H: '2 x 3', J: '3 x 4', K: '3 x 4', L: '4 x 6', M: '4 x 6', N: '4 x 6', P: '4 x 6', Q: '6 x 8', R: '6 x 10', T: '8 x 10' };
 export const deviceKey = (i: Instrument) => `${i.on.kind}:${i.on.id}:${i.fn}`;
 export const isReliefFn = (fn: string) => ['PSV', 'TSV', 'PVRV', 'ERV'].includes(fn);
-const kOf = (mw: number) => mw < 20 ? 1.3 : mw < 30 ? 1.25 : 1.1;
 const f = C.sig;
 const row = (label: string, value: number | string, unit = '', note = ''): CalcRow => ({ label, value: typeof value === 'number' ? f(value) : value, unit, note });
 
@@ -62,7 +60,7 @@ function feeder(r: Resolved, l: RLine): { vessel?: REq; path: RLine[] } {
   for (let i = 0; i < 12; i++) { const e = r.eq.get(c.from.eq)!; if (isVessel(e.type) && e.type !== 'filter') return { vessel: e, path }; if (!['hx', 'aircooler', 'tee', 'filter'].includes(e.type)) break; const u = r.lines.find(q => q.to.eq === e.id && (e.type !== 'hx' || sideOf(q.to.port) === sideOf(c.from.port))); if (!u) break; path.push(u); c = u; }
   return { path };
 }
-const installedCv = (l: RLine) => { const c = cvSizing(l)[0]; return c && { tag: c.tag, cv: c.cv * CV_MARGIN }; };
+const installedCv = (l: RLine) => { const c = Object.values(l.valves)[0]; return c && { tag: c.item.tag, cv: c.pick.rated, over: c.pick.rated / c.points.norm.f.cv }; };
 /** Flow through a wide-open control valve, kg/h. Pressures bar(a) */
 function cvFlow(l: RLine, cv: number, p1: number, p2: number, gas?: { mw: number; z: number; t: number }) {
   if (p1 <= p2) return 0;
@@ -163,11 +161,6 @@ function build(p: Project): Relief {
 }
 
 /** Vapour share and phase densities of a mixed stream, from the separator it feeds; otherwise from its mixture density */
-function gasShare(r: Resolved, l: RLine): { x: number; mw: number; z: number; rhoL: number } {
-  if (l.stream.phase !== 'M') return { x: l.stream.phase === 'V' ? 1 : 0, mw: l.stream.mw ?? 20, z: l.stream.z ?? 1, rhoL: rhoOf(l.stream) };
-  let c: RLine | undefined = l; for (let i = 0; c && i < 8; i++) { const e: REq = r.eq.get(c.to.eq)!; if (isVessel(e.type)) { const g = r.lines.find(q => q.from.eq === e.id && q.stream.phase === 'V'), q = r.lines.filter(x => x.from.eq === e.id && x.stream.phase === 'L' && x.from.port !== 'jout'), W = q.reduce((s, x) => s + x.stream.flow, 0); if (g && W) return { x: g.stream.flow / (g.stream.flow + W), mw: g.stream.mw ?? 20, z: g.stream.z ?? 1, rhoL: W / q.reduce((s, x) => s + x.stream.flow / x.rho, 0) }; } const id: string = e.id, pt: string = c.to.port; c = r.lines.find(q => q.from.eq === id && (e.type !== 'hx' || sideOf(q.from.port) === sideOf(pt))); }
-  const mw = l.stream.mw ?? 30, vg = 1 / C.gasDensity(l.stream.p, l.stream.t, mw), vl = 1 / 800, x = Math.min(0.99, Math.max(0.001, (1 / rhoOf(l.stream) - vl) / (vg - vl))); return { x, mw, z: 1, rhoL: 800 };
-}
 /** Gas passed by a level valve on line l when its vessel runs empty, against p2 barg */
 function blowby(r: Resolved, l: RLine, p2: number) {
   const u = feeder(r, l); if (!u.vessel) return; const vl = u.path.find(q => q.items.some(i => i.kind === 'cv' && i.tag.startsWith('LV'))), gas = r.lines.find(q => q.from.eq === u.vessel!.id && q.stream.phase === 'V'); if (!vl || !gas) return;
@@ -203,15 +196,15 @@ function vesselCases(r: Resolved, e: REq, set: number, sized: Sized, na: Na, psv
   else o.push(sized(set, 'liquid', name, liquid(feeds.reduce((s, l) => s + l.stream.flow, 0)), [row('Source can reach', src.p, 'barg', src.by), row('Time to fill from normal level', min, 'min', `Under ${FILL_LIMIT} min, no credit for the operator`)], { note: mixed ? 'The high-high level trip is not credited. A SIL-rated trip may allow this case to be removed.' : undefined }));
   // 4 Inlet control valve fails open
   for (const l of feeds) { const c = installedCv(l); if (!c || c.tag.startsWith('LV')) continue; const s = sourceMax(r, l), W = cvFlow(l, c.cv, s.p + C.PATM, P2), ex = W - l.stream.flow, k = `inlet-${c.tag}`, nm = `${c.tag} fails open`, t = l.stream.phase === 'L' && ex > 0 ? room / (ex / l.rho) * 60 : 0;
-    o.push(ex <= 0 ? na(k, nm, `${s.by} gives ${f(s.p)} barg; flow at relief does not exceed normal`) : t >= FILL_LIMIT ? na(k, nm, `The extra flow takes ${f(t)} min to fill the vessel`) : sized(set, k, nm, { phase: l.stream.phase, W: ex, T: l.stream.t, mw: l.stream.mw, z: l.stream.z, rho: l.rho, mu: l.stream.mu, x: gasShare(r, l).x }, [row('Source can reach', s.p, 'barg', s.by), row('Installed Cv', c.cv, '', 'Calculated Cv / 0.7'), row('Flow wide open', W, 'kg/h'), row('Normal flow, still leaving', l.stream.flow, 'kg/h'), ...(t ? [row('Time to fill', t, 'min')] : [])])); }
+    o.push(ex <= 0 ? na(k, nm, `${s.by} gives ${f(s.p)} barg; flow at relief does not exceed normal`) : t >= FILL_LIMIT ? na(k, nm, `The extra flow takes ${f(t)} min to fill the vessel`) : sized(set, k, nm, { phase: l.stream.phase, W: ex, T: l.stream.t, mw: l.stream.mw, z: l.stream.z, rho: l.rho, mu: l.stream.mu, x: gasShare(r, l).x }, [row('Source can reach', s.p, 'barg', s.by), row('Installed Cv', c.cv, '', 'Rated Cv of the selected trim'), row('Flow wide open', W, 'kg/h'), row('Normal flow, still leaving', l.stream.flow, 'kg/h'), ...(t ? [row('Time to fill', t, 'min')] : [])])); }
   // 5 Gas blowby from upstream
-  for (const l of feeds) { const g = blowby(r, l, P2 - C.PATM); if (!g) continue; const nm = `Gas blowby through ${g.tag}`, k = `blowby-${g.tag}`; o.push(g.p <= set ? na(k, nm, `${g.vessel.tag} runs at ${f(g.p)} barg, not above the set pressure`) : sized(set, k, nm, { phase: 'V', W: g.W, T: g.s.t, mw: g.s.mw, z: g.s.z }, [row(`${g.vessel.tag} pressure`, g.p, 'barg'), row('Installed Cv', g.cv, '', 'Calculated Cv / 0.7')])); }
+  for (const l of feeds) { const g = blowby(r, l, P2 - C.PATM); if (!g) continue; const nm = `Gas blowby through ${g.tag}`, k = `blowby-${g.tag}`; o.push(g.p <= set ? na(k, nm, `${g.vessel.tag} runs at ${f(g.p)} barg, not above the set pressure`) : sized(set, k, nm, { phase: 'V', W: g.W, T: g.s.t, mw: g.s.mw, z: g.s.z }, [row(`${g.vessel.tag} pressure`, g.p, 'barg'), row('Installed Cv', g.cv, '', 'Rated Cv of the selected trim')])); }
   // 6 Loss of cooling, reflux or power
   if (col && gas) o.push(sized(set, 'cooling', 'Loss of cooling, reflux or power', { phase: 'V', W: gas.stream.flow, T: tb(0.1), mw: gas.stream.mw, z: gas.stream.z }, [row('Overhead vapour, none condensed', gas.stream.flow, 'kg/h', 'Reboiler stays at normal duty')], { common: 'cooling' }));
   if (cond) { const nm = `Loss of cooling at ${cond.x.tag}`, src2 = feeder(r, cond.i).vessel, isOpen = src2 && ![cond.i, cond.l].some(q => q.items.some(i => BLOCK.has(i.kind) || i.kind === 'check')), v = src2 && psvOf(src2.id);
     o.push(isOpen && v && src2.dp <= e.dp ? na('cooling', nm, `Open to ${src2.tag} without valves; carried by PSV-${v.loop}`) : sized(set, 'cooling', nm, { phase: 'V', W: cond.i.stream.flow, T: cond.i.stream.t, mw: cond.i.stream.mw, z: cond.i.stream.z }, [row('Vapour to the condenser', cond.i.stream.flow, 'kg/h')], { common: 'cooling' })); }
   // 7 Heating valve fails open
-  if (col && gas) { const rb = r.lines.find(l => l.from.eq === e.id && l.from.port === 'rb_out'), u = rb && r.lines.find(l => l.to.eq === rb.to.eq && fluid(l.fluid).utility), c = u && installedCv(u); if (c) { const k = 1.1 * CV_MARGIN; o.push(sized(set, 'heat', `${c.tag} fails open, excess heat`, { phase: 'V', W: gas.stream.flow * (k - 1), T: tb(0.1), mw: gas.stream.mw, z: gas.stream.z }, [row('Heating medium wide open', k * 100, '% of normal', 'Calculated Cv / 0.7'), row('Extra vapour', gas.stream.flow * (k - 1), 'kg/h', 'Condenser stays at normal duty')], { note: 'The exchanger area may limit the extra heat. No credit is taken.' })); } }
+  if (col && gas) { const rb = r.lines.find(l => l.from.eq === e.id && l.from.port === 'rb_out'), u = rb && r.lines.find(l => l.to.eq === rb.to.eq && fluid(l.fluid).utility), c = u && installedCv(u); if (c) { const k = Math.max(1.1, c.over); o.push(sized(set, 'heat', `${c.tag} fails open, excess heat`, { phase: 'V', W: gas.stream.flow * (k - 1), T: tb(0.1), mw: gas.stream.mw, z: gas.stream.z }, [row('Heating medium wide open', k * 100, '% of normal', 'Rated Cv over Cv at normal flow'), row('Extra vapour', gas.stream.flow * (k - 1), 'kg/h', 'Condenser stays at normal duty')], { note: 'The exchanger area may limit the extra heat. No credit is taken.' })); } }
   if (e.type === 'reactor') o.push({ ...na('runaway', 'Runaway reaction', 'Needs reaction kinetics or calorimeter tests (DIERS method). Enter the result as a case, or give the reason it cannot occur.'), status: 'data' });
   return o;
 }
@@ -223,7 +216,7 @@ function compressorCases(r: Resolved, e: REq, set: number, sized: Sized, na: Na)
 
 function tankCases(r: Resolved, e: REq, fn: string): ReliefCase[] {
   const d = e.dims, q = (ls: RLine[]) => ls.reduce((s, l) => s + l.stream.flow / l.rho, 0), fill = q(r.lines.filter(l => l.to.eq === e.id)), empty = q(r.lines.filter(l => l.from.eq === e.id)), mk = (key: string, name: string, vent: number, rows: CalcRow[], o: Partial<ReliefCase> = {}): ReliefCase => ({ key, name, status: 'sized', why: '', W: 0, area: 0, T: 0, P1: 0, vent, rows: [...rows, row('Vent capacity', vent, 'Nm3/h air')], ...o });
-  const by = (): ReliefCase[] => r.lines.filter(l => l.to.eq === e.id).flatMap(l => { const g = blowby(r, l, 0); if (!g || !g.W) return []; const mw = g.s.mw ?? 20, n = g.W / mw * 22.414, eqv = n * Math.sqrt(mw * (g.s.t + 273.15) / (28.96 * 273.15)); return [mk(`blowby-${g.tag}`, `Gas blowby through ${g.tag}`, eqv, [row(`${g.vessel.tag} pressure`, g.p, 'barg'), row('Installed Cv', g.cv, '', 'Calculated Cv / 0.7'), row('Gas flow', g.W, 'kg/h'), row('Gas volume', n, 'Nm3/h', 'Converted to air by the square root of MW x T')], { W: g.W, phase: 'V', T: g.s.t, note: 'A pressurised vessel drains straight to an atmospheric tank. Consider a let-down drum or a tested low-low level trip.' })]; });
+  const by = (): ReliefCase[] => r.lines.filter(l => l.to.eq === e.id).flatMap(l => { const g = blowby(r, l, 0); if (!g || !g.W) return []; const mw = g.s.mw ?? 20, n = g.W / mw * 22.414, eqv = n * Math.sqrt(mw * (g.s.t + 273.15) / (28.96 * 273.15)); return [mk(`blowby-${g.tag}`, `Gas blowby through ${g.tag}`, eqv, [row(`${g.vessel.tag} pressure`, g.p, 'barg'), row('Installed Cv', g.cv, '', 'Rated Cv of the selected trim'), row('Gas flow', g.W, 'kg/h'), row('Gas volume', n, 'Nm3/h', 'Converted to air by the square root of MW x T')], { W: g.W, phase: 'V', T: g.s.t, note: 'A pressurised vessel drains straight to an atmospheric tank. Consider a let-down drum or a tested low-low level trip.' })]; });
   if (fn === 'PVRV') return [mk('out', 'Out-breathing: filling and warming', C.outBreathing(d.vol, fill, !d.aqueous), [row('Tank volume', d.vol, 'm3'), row('Filling rate', fill, 'm3/h'), row('Volatile product factor', d.aqueous ? 1 : 2), row('Thermal, 0.32 V^0.9', 0.32 * d.vol ** 0.9, 'Nm3/h', 'Latitude below 42 degrees, conservative')]), mk('in', 'In-breathing: emptying and cooling', C.inBreathing(d.vol, empty), [row('Emptying rate', empty, 'm3/h'), row('Thermal, 6.5 V^0.7', 6.5 * d.vol ** 0.7, 'Nm3/h', 'Highest C factor, conservative')])];
   const Aw = Math.PI * d.D * Math.min(d.H, Math.max(0, 9.14 - e.el)), Q = C.tankFireHeat(Aw, 0.02), T = d.aqueous ? 373 : Math.max(373, e.opT + 333);
   return [mk('fire', 'External fire', C.emergencyVent(Q, d.latent * 1000, T, d.mwr), [row('Wetted area', Aw, 'm2', 'Shell to 9.14 m above grade'), row('Heat input', Q / 1000, 'kW'), row('Latent heat', d.latent, 'kJ/kg'), row('Boiling temperature', T - 273, 'degC', 'Assumed'), row('Molecular weight', d.mwr, 'kg/kmol')], { common: 'fire', note: 'A frangible roof joint to API 650 can take this duty in place of a vent.' }), ...by()];

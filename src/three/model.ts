@@ -8,10 +8,11 @@ import { fluid, elbow, od } from '../core/data';
 import { dist, unit } from '../core/router';
 import { fireExtents } from '../drawings/fire';
 import { fireModel } from './fire';
+import { zoneModel } from './zones';
 import { box, cyl } from './shapes';
 
 export const V3 = (v: Vec3) => new THREE.Vector3(v[0], v[2], -v[1]);
-export const LAYER_NAMES = ['Equipment', 'Piping', 'Structure', 'Fire', 'Civil'] as const;
+export const LAYER_NAMES = ['Equipment', 'Piping', 'Structure', 'Fire', 'Zones', 'Civil'] as const;
 export type LayerName = (typeof LAYER_NAMES)[number];
 
 const mat = (color: number, rough = 0.6, metal = 0.15, o: Partial<THREE.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...o });
@@ -44,7 +45,7 @@ export function buildModel(p: Project): THREE.Group {
   }
   for (const run of pp.runs.values()) for (const g of legs(run)) L.Piping.add(pipe(g, M));
   if (p.lines.length) { const g = new THREE.Group(); g.name = 'Pipe rack'; for (const b of rackSteel(p)) box(g, b.max[0] - b.min[0], b.max[2] - b.min[2], b.max[1] - b.min[1], (b.min[0] + b.max[0]) / 2, (b.min[2] + b.max[2]) / 2, -(b.min[1] + b.max[1]) / 2, M.steel); L.Structure.add(g); }
-  L.Fire.add(fireModel(p));
+  L.Fire.add(fireModel(p)); L.Zones.add(zoneModel(p));
   const x = fireExtents(p), gnd = new THREE.Mesh(new THREE.BoxGeometry(x.e1 - x.e0, 0.1, x.n1 - x.n0), M.ground); gnd.position.set((x.e0 + x.e1) / 2, -0.32, -(x.n0 + x.n1) / 2); gnd.name = 'Paving'; L.Civil.add(gnd);
   return root;
 }
