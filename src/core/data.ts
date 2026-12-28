@@ -36,6 +36,17 @@ export const wnLen = (nps: number) => tableAt(nps, WN);
 /** Long-radius elbow centre-to-end, mm (ASME B16.9). */
 export const elbow = (nps: number) => nps === 0.5 || nps === 0.75 ? 38 : nps * 38.1;
 
+const RED = { 0.75: 38, 1: 51, 1.5: 64, 2: 76, 3: 89, 4: 102, 6: 140, 8: 152, 10: 178, 12: 203, 14: 330, 16: 356, 18: 381, 20: 508, 24: 508 };
+/** Reducer end to end by large end, mm (ASME B16.9) */
+export const redLen = (nps: number) => tableAt(nps, RED);
+const TEE = { 0.5: 25, 0.75: 29, 1: 38, 1.5: 57, 2: 64, 3: 86, 4: 105, 6: 143, 8: 178, 10: 216, 12: 254, 14: 279, 16: 305, 18: 343, 20: 381, 24: 432 };
+/** Straight tee centre to end, mm (ASME B16.9) */
+export const teeLen = (nps: number) => tableAt(nps, TEE);
+/** Branch connection for a run and branch size */
+export const branchFitting = (run: number, br: number) => br >= run ? 'Tee, equal' : br >= 2 && NPS.indexOf(run) - NPS.indexOf(br) <= 2 ? 'Tee, reducing' : br >= 2 ? 'Weldolet' : 'Sockolet';
+/** Typical rated Cv of a globe control valve by body size; for body selection only */
+export const BODY_CV: [number, number][] = [[1, 12], [1.5, 28], [2, 50], [3, 110], [4, 195], [6, 420], [8, 700], [10, 1050], [12, 1500], [14, 1900], [16, 2500], [18, 3100], [20, 3900], [24, 5500]];
+
 export type Family = 'CS' | 'SS';
 /** ASME B16.5 pressure ratings, bar. CS = group 1.1, SS = group 2.3 (304L/316L). */
 const RT = [38, 50, 100, 150, 200, 250, 300, 350, 400];

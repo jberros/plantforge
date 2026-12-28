@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TEMPLATES, blank, oilGas, petrochem } from '../src/core/templates';
 import { resolve } from '../src/core/resolve';
-import { piping, mto, pcf, lineBom } from '../src/core/piping';
+import { piping, legs, mto, pcf, lineBom, lineTaps } from '../src/core/piping';
 import { balances, checks } from '../src/core/checks';
 import { inPhase, register } from '../src/docs/register';
 import { getDoc } from '../src/docs/reports';
@@ -11,6 +11,8 @@ import { trips } from '../src/core/rules';
 import * as E from '../src/core/edit';
 import * as P from '../src/core/pidedit';
 import { relief } from '../src/core/relief';
+import { pumpHydraulics } from '../src/core/hydraulics';
+import { branchFitting } from '../src/core/data';
 import { pidItems } from '../src/drawings/pid';
 import type { Project } from '../src/core/types';
 
@@ -22,9 +24,10 @@ describe.each(samples.map(t => [t.name, t.make()] as [string, Project]))('%s', (
   it('offers every item on each P&ID for editing, inside the frame', () => { const seen = new Set<string>(); for (const e of pidItems(p)) for (const h of getSheet(p, `PID:${e.tag}`)!.hits!) { expect(h.x).toBeGreaterThan(10); expect(h.x).toBeLessThan(584); if (h.k === 'item' || h.k === 'inst') seen.add(h.id); } expect([...p.lines.flatMap(l => l.items), ...p.instruments].filter(i => !seen.has(i.id)).map(i => i.id)).toEqual([]); });
   it('routes every line orthogonally between its nozzles without clashes', () => {
     const pp = piping(p), r = resolve(p); expect(pp.clashes).toEqual([]); expect(pp.runs.size).toBe(p.lines.length);
-    for (const q of pp.runs.values()) {
+    for (const q of [...pp.runs.values()].flatMap(legs)) {
       expect(q.fallback).toBe(false); expect(q.unplaced).toEqual([]);
       for (let i = 1; i < q.pts.length; i++) expect([0, 1, 2].filter(a => Math.abs(q.pts[i][a] - q.pts[i - 1][a]) > 1e-3).length).toBe(1);
+      if (q.name) continue;
       for (const [end, pt] of [[q.line.from, q.pts[0]], [q.line.to, q.pts.at(-1)!]] as const) { const nz = r.eq.get(end.eq)!.nozzles.find(n => n.port === end.port && n.line === q.line.id)!; nz.pos.forEach((v, a) => expect(pt[a]).toBeCloseTo(v, 3)); }
     }
   });
@@ -38,11 +41,27 @@ describe.each(samples.map(t => [t.name, t.make()] as [string, Project]))('%s', (
   });
   it('gives every safety trip an effect, except where the unit has no source to isolate', () => { const t = trips(p).filter(x => !x.effects.length); expect(t.map(x => `${x.cause.fn} ${x.cause.on.id}`)).toEqual([]); });
   it('uses unique tags for valves and instruments', () => { const t = [...p.lines.flatMap(l => l.items.map(i => i.tag)), ...p.instruments.map(i => `${i.fn}-${i.loop}`)]; expect(t.filter((x, i) => t.indexOf(x) !== i)).toEqual([]); });
-  it('counts the same pipe in the take-off as on the isometrics', () => { const a = [...piping(p).runs.values()].flatMap(lineBom).filter(b => b.item === 'Pipe').reduce((s, b) => s + b.qty, 0), b = mto(p).filter(x => x.item === 'Pipe').reduce((s, x) => s + x.qty, 0); expect(a).toBeCloseTo(b, 0); });
+  it('counts the same pipe in the take-off as on the isometrics', () => { const a = [...piping(p).runs.values()].flatMap(legs).flatMap(g => lineBom(g)).filter(b => b.item === 'Pipe').reduce((s, b) => s + b.qty, 0), b = mto(p).filter(x => x.item === 'Pipe').reduce((s, x) => s + x.qty, 0); expect(a).toBeCloseTo(b, 0); });
   it('writes a PCF whose components join end to end', () => {
-    for (const run of piping(p).runs.values()) { const ends = pcf(run, p).split('\r\n').filter(l => l.startsWith('    END-POINT')).map(l => l.trim().split(' ').slice(1, 4).map(Number)); for (let i = 1; i + 1 < ends.length; i += 2) expect(Math.hypot(...ends[i].map((v, k) => v - ends[i + 1][k])), run.line.tag).toBeLessThan(1.2); }
+    for (const run of [...piping(p).runs.values()].flatMap(legs)) { const ends = pcf(run, p).split('\r\n').filter(l => l.startsWith('    END-POINT')).map(l => l.trim().split(' ').slice(1, 4).map(Number)); for (let i = 1; i + 1 < ends.length; i += 2) expect(Math.hypot(...ends[i].map((v, k) => v - ends[i + 1][k])), run.line.tag).toBeLessThan(1.2); }
   });
   it('writes balanced DXF groups', () => { const l = toDxf(getSheet(p, 'PFD')!).trimEnd().split('\r\n'); expect(l.length % 2).toBe(0); expect(l.at(-1)).toBe('EOF'); });
+});
+
+describe('fittings and standby pumps', () => {
+  const p = oilGas(), pp = piping(p), run = (id: string) => pp.runs.get(id)!;
+  it('routes both pumps from one tee on suction and discharge', () => { for (const e of p.equipment.filter(q => q.spared)) for (const l of p.lines.filter(q => q.from.eq === e.id || q.to.eq === e.id)) { const r = run(l.id); expect(r.taps.filter(t => t.kind === 'tee').length, l.id).toBe(1); expect(r.spare, l.id).toBeTruthy(); const t = r.taps.find(q => q.kind === 'tee')!.at, end = l.to.eq === e.id ? r.spare!.pts[0] : r.spare!.pts.at(-1)!; end.forEach((v, i) => expect(v).toBeCloseTo(t[i], 3)); } });
+  it('gives the standby pump its own valves and leaves the control valve common', () => { const b = run('L9').spare!; expect(b.placed.map(q => q.item.kind)).toEqual(['check', 'gate']); expect(b.placed.every(q => q.item.tag.endsWith('B'))).toBe(true); expect(run('L9').placed.find(q => q.item.kind === 'cv')!.s).toBeGreaterThan(run('L9').taps.find(q => q.kind === 'tee')!.s); });
+  it('fits reducers in pairs at small control valves and flat side up at pump suction', () => { for (const r of pp.runs.values()) for (const q of r.placed.filter(x => x.item.kind === 'cv')) { const n = r.reducers.filter(x => Math.abs(x.s - q.s) < 1.5 && Math.min(x.from, x.to) === q.nps && q.nps < r.line.size); expect(n.length).toBe(q.nps < r.line.size ? 2 : 0); } expect(run('L15').reducers.at(-1)!.ecc).toBe(true); });
+  it('keeps sizes continuous along every pipe', () => { for (const g of [...pp.runs.values()].flatMap(legs)) { let s = g.ends.from.k === 'noz' ? g.ends.from.nps : g.line.size; for (const q of g.reducers) { expect(q.from).toBe(s); s = q.to; } expect(s).toBe(g.ends.to.k === 'noz' ? g.ends.to.nps : g.line.size); } });
+  it('puts vents at high points and drains at low points', () => { for (const g of [...pp.runs.values()].flatMap(legs)) for (const t of g.taps.filter(q => q.kind !== 'tee')) { const z = g.pts.map(q => q[2]); if (t.kind === 'vent') expect(z.some(v => v < t.at[2])).toBe(true); else expect(z.some(v => v > t.at[2])).toBe(true); } });
+  it('counts one small connection for each instrument tap', () => { const id = 'L9', n = lineTaps(p, id), a = lineBom(run(id), n).find(b => b.item === 'Sockolet')?.qty ?? 0, b = lineBom(run(id)).find(q => q.item === 'Sockolet')?.qty ?? 0; expect(n).toBeGreaterThan(0); expect(a - b).toBe(n); });
+  it('chooses branch fittings by size', () => { expect(branchFitting(6, 6)).toBe('Tee, equal'); expect(branchFitting(6, 4)).toBe('Tee, reducing'); expect(branchFitting(12, 2)).toBe('Weldolet'); expect(branchFitting(6, 0.75)).toBe('Sockolet'); });
+  it('finds NPSH from level, vapour pressure and friction', () => {
+    const h = pumpHydraulics(p).find(q => q.pump.id === 'P-101')!; expect(h.pv).toBeCloseTo(2.013, 2); expect(h.npsha).toBeCloseTo(h.level - h.centre - h.sucLoss * 1e5 / (828 * 9.80665), 6); expect(h.ok).toBe(true);
+    const q = E.patchEquipment(p, 'V-103', { el: 0 }); expect(q.ok && checks(q.project).some(c => c.area === 'Pump hydraulics' && c.subject === 'P-101')).toBe(true);
+    const w = E.patchStream(p, 'L11', { pv: 0.9 }); expect(pumpHydraulics(w).find(x => x.pump.id === 'P-102')!.pv).toBe(0.9);
+  });
 });
 
 describe('editing', () => {
@@ -100,7 +119,7 @@ describe('P&ID editing', () => {
   it('renumbers a whole loop, control valve included', () => { const p = oilGas(), c = p.instruments.find(i => i.fn === 'LIC')!, r = P.renameLoop(p, c.loop, '901'); expect(r.ok).toBe(true); if (r.ok) { const n = r.project.instruments.find(i => i.id === c.id)!; expect(n.loop).toBe('901'); expect(n.acts).toBe('LV-901'); expect(r.project.lines.some(l => l.items.some(i => i.tag === 'LV-901'))).toBe(true); } expect(P.renameLoop(p, c.loop, p.instruments.find(i => i.loop !== c.loop)!.loop).ok).toBe(false); });
   it('adds a flow loop with its element and shows a gauge where it was placed', () => {
     let p = oilGas(); const f = P.addInstrument(p, P.PRESETS.find(q => q.id === 'fic')!, { line: 'L3', side: 'from' }); p = f.project; const i = p.instruments.find(q => q.id === f.id)!; expect(p.lines.find(l => l.id === 'L3')!.items.some(q => q.tag === `FE-${i.loop}`)).toBe(true);
-    const a = p.lines.find(l => l.id === 'L8')!.items.filter(q => q.side === 'to'), g = P.addInstrument(p, P.PRESETS[0], { line: 'L8', side: 'to', before: a[1].id }); const h = getSheet(g.project, 'PID:P-101')!.hits!, x = (id: string) => h.find(q => 'id' in q && q.id === id)!.x; expect(x(g.id)).toBeGreaterThan(x(a[0].id)); expect(x(g.id)).toBeLessThan(x(a[1].id)); expect(getSheet(g.project, 'PID:V-101')!.hits!.some(q => 'id' in q && q.id === g.id)).toBe(false);
+    const a = p.lines.find(l => l.id === 'L15')!.items.filter(q => q.side === 'to'), g = P.addInstrument(p, P.PRESETS[0], { line: 'L15', side: 'to', before: a[1].id }); const h = getSheet(g.project, 'PID:P-101')!.hits!, x = (id: string) => h.find(q => 'id' in q && q.id === id)!.x; expect(x(g.id)).toBeGreaterThan(x(a[0].id)); expect(x(g.id)).toBeLessThan(x(a[1].id)); expect(getSheet(g.project, 'PID:V-103')!.hits!.some(q => 'id' in q && q.id === g.id)).toBe(false);
   });
   it('unlinks a controller from a deleted valve', () => { const p = oilGas(), c = p.instruments.find(i => i.fn === 'LIC')!, v = p.lines.flatMap(l => l.items).find(i => i.tag === c.acts)!; expect(P.removeItem(p, v.id).instruments.find(i => i.id === c.id)!.acts).toBeUndefined(); });
 });

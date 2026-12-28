@@ -14,6 +14,7 @@ The central idea is **model once, issue everything**. The user defines equipment
 | Piping and layout designer | Plot plan, 3D model, isometrics, take-off, clash report |
 | Mechanical engineer | Vessel, exchanger, tank and machine datasheets, specifications, requisitions |
 | Instrument and electrical engineer | Index, I/O, cause and effect, load list, single-line diagram, cable schedule |
+| Fire and safety engineer | Fire zones, water and foam demand, layout, pumps, detection, cause and effect |
 | Civil engineer | Foundation loads, rack and support geometry |
 | Procurement | Requisitions, bid evaluation forms, delivery planning |
 | Project and document control | Register, numbering, revisions, status, progress by discipline |
@@ -24,13 +25,14 @@ The central idea is **model once, issue everything**. The user defines equipment
 
 | Discipline | Generated | Draft | Tracked |
 | --- | --- | --- | --- |
-| Process | Basis of design, process description, PFD, heat and mass balance, P&ID, equipment list, sizing calculations, relief valve sizing and flare loads, utility summary | | Simulation report, flare study |
+| Process | Basis of design, process description, PFD, heat and mass balance, P&ID, equipment list, sizing calculations, pump and system curves, relief valve sizing and flare loads, utility summary | | Simulation report, flare study |
 | Mechanical | Datasheet per item | Specifications: vessels, tanks, exchangers, rotating, coating and insulation | |
 | Piping | Plot plan, 3D model, line list, material classes, valve list, take-off, isometrics with PCF | Fabrication and testing specification | Stress analysis, general arrangements, support drawings |
 | Instrument | Index, I/O list, control, shutdown and relief valve datasheets | Cause and effect, specification | Loop diagrams, hook-ups |
 | Electrical | Load list, single-line diagram | Cable schedule, specification | Area classification |
 | Civil | Foundation loading schedule | Specification | Geotechnical report, foundation and steel drawings |
-| HSE | | HAZOP worksheet | SIL, fire and gas, environmental studies |
+| HSE | | HAZOP worksheet | SIL and environmental studies |
+| Fire protection | Design basis, layout, P&IDs for water storage and pumps, ring main and foam, detection layout, calculations, equipment list and take-off, datasheets | Cause and effect, fireproofing schedule, specification | Fire and explosion risk assessment, detector mapping |
 | Procurement | | Requisitions, bid evaluations | Expediting and inspection plan |
 | Project | Document register with progress | | Schedule, cost estimate, execution plan |
 | Construction | | | Commissioning procedures, work packages |
@@ -47,6 +49,10 @@ flowchart LR
   R --> S[Relief cases<br>loads, areas, governing case]
   S --> D & T
   R --> P[3D routing<br>placement, clashes]
+  R --> F[Fire protection<br>zones, demand, ring main]
+  F --> D & T
+  P --> H[Pump hydraulics<br>NPSH, system curve]
+  H --> D & T
   R --> D[Drawings] & T[Lists and documents]
   P --> D & T
   D --> X[SVG, PDF, DXF]
@@ -61,6 +67,8 @@ flowchart LR
 | Rules | `src/core/rules.ts`, `pidedit.ts` | Proposed valves, instruments, control loops, trips; edits made on the P&ID |
 | Relief | `src/core/relief.ts` | Overpressure cases, loads, areas, governing case, flare loads, tank vents |
 | Piping | `src/core/router.ts`, `piping.ts` | Orthogonal A* routing, component placement, clash check, take-off, PCF |
+| Hydraulics | `src/core/hydraulics.ts` | Pump suction and discharge losses on the routed pipe, NPSH, system curve |
+| Fire protection | `src/core/fire.ts`, `fireedit.ts` | Hazards, zones, demand, ring main network, pumps, foam, sprinklers, detection, layout and its edits |
 | Drawings | `src/drawings/` | One primitive format, rendered to SVG, PDF and DXF |
 | Documents | `src/docs/` | One block format, rendered on screen and to PDF, Word, Excel |
 | 3D | `src/three/` | Scene for the viewer and for GLB |
@@ -88,18 +96,25 @@ Design choices:
 | Relief areas | API 520 Part I: critical and subcritical vapour, liquid with viscosity correction, two-phase by the omega method (frozen flow); API 526 orifices |
 | Tank vents | API 2000: normal breathing and emergency fire venting |
 | Control valves | IEC 60534 / ISA-75, assumed pressure drop |
+| Pump suction and system curve | Darcy-Weisbach on the routed length plus equivalent lengths of fittings, 110 % flow, lowest working level |
+| Fire zones | Flammable equipment closer than 15 m is one zone, up to 30 m a side; each tank with its bund is a zone; one fire at a time |
+| Water spray | NFPA 15 and API RP 2030 rates: 10.2 L/min.m2 on vessels and exchangers, 20.4 on pumps and compressors, 4.1 on tank shells |
+| Foam | NFPA 11: 4.1 L/min.m2 on tank surface and bund, chambers and hoses by tank diameter, 55 or 30 min, 100 % reserve |
+| Sprinklers | NFPA 13 density / area; inert gas flooding for electrical rooms |
+| Ring main | Hazen-Williams, looped network solved by the gradient method, normal and with each section shut in turn |
+| Fire pumps and tanks | NFPA 20 standard ratings, one electric and one diesel set per duty; NFPA 22 storage and 8 h refill |
 
 ## 6. Stages
 
 | Stage | Scope | Done when |
 | --- | --- | --- |
 | **1. Working core (released, 0.1)** | Everything marked generated or draft in section 3, three sample projects, export package | Tests pass, sample projects have no open checks, exported files open in independent readers |
-| **2. Engineering depth (in progress, 0.2)** | Done: relief cases, P&ID editing on the sheet. Next: reducers and branch fittings, spare pump piping, pump NPSH and system curves, vessel nozzle reinforcement, wind and seismic, loop diagrams, area classification, foundation drawings | A discipline lead signs off each method against a benchmark job |
+| **2. Engineering depth (in progress, 0.3)** | Done: relief cases, P&ID editing on the sheet, reducers and branch fittings, standby pump piping, pump NPSH and system curves, fire protection. Next: control-valve sizing from the system curve, vessel nozzle reinforcement, wind and seismic, loop diagrams, area classification, foundation drawings | A discipline lead signs off each method against a benchmark job |
 | **3. Team and control** | Server and database, accounts and roles, check and approve workflow, transmittals, comments, model history and revision clouds, multi-unit projects | Two disciplines work on one project with an audit trail |
 | **4. Connections** | DEXPI / ISO 15926 P&ID exchange, IFC and STEP export, HYSYS / Aspen Plus / DWSIM import, CAESAR II neutral file, Primavera and MS Project, supplier catalogues | Round trip with one tool in each group |
 | **5. Commercial and construction** | Cost estimate, WBS and schedule, bid tabulation, expediting, work packages, weld and test-pack tracking, commissioning systems | One pilot EPCm package run end to end |
 
-Suggested order for the rest of stage 2: reducers and branches, spare pump piping, NPSH and system curves.
+Suggested order for the rest of stage 2: control-valve sizing from the system curve, area classification, vessel nozzles with wind and seismic.
 
 ## 7. Quality and risk
 
@@ -112,12 +127,14 @@ Suggested order for the rest of stage 2: reducers and branches, spare pump pipin
 | Large models slow the browser | Results are cached and recalculated only when geometry changes. Routing moves to a worker in stage 2 |
 | Loss of data in browser storage | Project file save and open, moved to a server in stage 3 |
 
-## 8. Limits of version 0.2
+## 8. Limits of version 0.3
 
 - No thermodynamic simulation. Streams are typed in or imported from CSV; the app checks the mass balance.
 - One unit per project and one P&ID sheet per equipment item.
-- Nozzles take the line size. Reducers, drains, vents, bypasses and supports are not modelled.
-- Standby pumps appear in the layout, 3D model and lists, but their piping is not routed.
+- Reducers sit at pump nozzles and control valves. Other nozzles take the line size. Control-valve bypasses, steam traps and pipe supports are not modelled.
+- Pump curves have an assumed shape until the vendor curve is known. NPSH required is an input, 3 m if left blank.
+- Fire protection assumes one major fire, straight-line monitor throw and no obstructions. Spray, sprinkler and foam piping beyond the control valve uses fixed pressure allowances and is not clash-checked. Radiant heat, dispersion, explosion loads and drainage of fire water are not calculated.
+- Fluorine-free foams can need higher rates than the NFPA 11 minimum. The product listing decides.
 - Relief loads use normal flows, a design-pressure limit for battery-limit sources unless one is entered, and simplified properties. Two-phase areas leave out flashing. Runaway reaction needs test data entered by the user. Inlet pressure loss, outlet velocity and reaction force are not checked.
 - P&ID layout is automatic: items move along and between lines, but bubbles and lines are not placed freely.
 - Layout checks cover overlap and 1.5 m access, not fire and explosion spacing.

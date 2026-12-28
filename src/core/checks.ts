@@ -3,10 +3,12 @@ import type { Project } from './types';
 import { isNode } from './types';
 import { CATALOG } from './catalog';
 import { resolve } from './resolve';
-import { piping } from './piping';
+import { legs, legTag, piping } from './piping';
 import { elbow, flangeRating } from './data';
 import { dist } from './router';
+import { pumpHydraulics } from './hydraulics';
 import { openCases, relief } from './relief';
+import { fire } from './fire';
 import { C } from './checkutil';
 
 export interface Issue { level: 'error' | 'warning' | 'info'; area: string; subject: string; text: string }
@@ -46,6 +48,8 @@ export function checks(p: Project, withPiping = true): Issue[] {
   for (const d of rf.devices) { for (const c of openCases(d)) add('info', 'Relief', d.tag, `${c.name}: ${c.why}`); if (!d.isVent && !d.gov && !openCases(d).length) add('warning', 'Relief', d.tag, 'No case gives a load for this valve'); }
   for (const i of p.instruments) if (/(IC|IC[A-Z]?)$/.test(i.fn) && i.loc === 'dcs' && !i.acts) add('warning', 'Control', `${i.fn}-${i.loop}`, 'Controller has no final element');
   for (const l of p.lines) for (const i of l.items) if (i.kind === 'cv' && !p.instruments.some(q => q.acts === i.tag)) add('warning', 'Control', i.tag, 'No controller drives this control valve');
+  // Fire protection
+  for (const i of fire(p).issues) add(i.level, 'Fire protection', i.subject, i.text);
   // Layout
   const majors = r.equipment.filter(e => !isNode(e.type));
   for (let i = 0; i < majors.length; i++) for (let j = i + 1; j < majors.length; j++) {
@@ -56,9 +60,11 @@ export function checks(p: Project, withPiping = true): Issue[] {
   }
   if (withPiping) {
     const pp = piping(p);
+    for (const h of pumpHydraulics(p)) if (h.calc.warn) add('warning', 'Pump hydraulics', h.pump.tag, h.calc.warn);
     for (const c of pp.clashes) add(c.hard ? 'error' : 'warning', 'Clash', `${c.a} / ${c.b}`, `${c.hard ? 'Hard clash' : 'Clearance below 25 mm'} at E ${c.at[0].toFixed(1)}, N ${c.at[1].toFixed(1)}, EL ${c.at[2].toFixed(1)}`);
-    for (const q of pp.runs.values()) { if (q.fallback) add('error', 'Routing', q.line.tag, 'No clear route found; shown on a default path'); { const e = 2 * elbow(q.line.size) / 1000, short = q.pts.slice(2, -1).filter((v, i) => dist(v, q.pts[i + 1]) < e - 0.001).length; if (short) add('warning', 'Routing', q.line.tag, `${short} offset${short > 1 ? 's' : ''} too short for back-to-back long-radius elbows`); }
-      if (q.unplaced.length) add('warning', 'Routing', q.line.tag, `Not enough straight pipe for ${q.unplaced.map(i => i.tag).join(', ')}`); }
+    for (const q of [...pp.runs.values()].flatMap(legs)) { if (q.fallback) add('error', 'Routing', legTag(q), 'No clear route found; shown on a default path'); { const e = 2 * elbow(q.line.size) / 1000, short = q.pts.slice(2, -1).filter((v, i) => dist(v, q.pts[i + 1]) < e - 0.001).length; if (short) add('warning', 'Routing', legTag(q), `${short} offset${short > 1 ? 's' : ''} too short for back-to-back long-radius elbows`); }
+      if (q.line.toEq.spared && !q.name && q.line.toEq.type === 'pump' || q.line.fromEq.spared && !q.name && q.line.fromEq.type === 'pump') { if (!q.taps.some(t => t.kind === 'tee')) add('warning', 'Routing', legTag(q), 'No straight pipe left for the tee to the standby pump'); }
+      if (q.unplaced.length) add('warning', 'Routing', legTag(q), `Not enough straight pipe for ${q.unplaced.map(i => i.tag).join(', ')}`); }
   }
   return out.sort((a, b) => 'ewi'.indexOf(a.level[0]) - 'ewi'.indexOf(b.level[0]));
 }

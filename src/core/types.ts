@@ -39,6 +39,7 @@ export interface Stream {
   /** kg/m3; vapour density is calculated from MW and Z when omitted */ rho?: number;
   /** cP */ mu: number;
   mw?: number; z?: number;
+  /** Vapour pressure, bar(a); estimated when absent */ pv?: number;
   /** Component name -> kg/h */
   comp: Record<string, number>;
 }
@@ -89,6 +90,26 @@ export interface ManualRelief { id: string; name: string; phase: 'V' | 'L'; flow
 /** User input for one relief device. `skip` maps a case to the reason it does not apply. */
 export interface ReliefInput { manual?: ManualRelief[]; skip?: Record<string, string> }
 
+export type Hazard = 'flammable' | 'combustible' | 'none';
+/** Fire and gas items that can be moved on the layout */
+export type FireKind = 'hydrant' | 'monitor' | 'foam_monitor' | 'hose_reel' | 'powder' | 'wheeled' | 'co2' | 'flame' | 'gas' | 'mcp' | 'siren';
+export interface FireItem { id: string; kind: FireKind; e: number; n: number }
+export type BuildingUse = 'electrical' | 'office' | 'workshop' | 'warehouse' | 'chemstore';
+export interface FireBuilding { id: string; name: string; use: BuildingUse; e: number; n: number; L: number; W: number; H: number }
+/** Choices for the fire protection design. Everything left out is worked out by the app. */
+export interface FireConfig {
+  /** Firewater duration, h */ hours?: number;
+  foamPct?: 1 | 3 | 6;
+  main?: 'buried' | 'above';
+  storage?: '2x50' | '2x100';
+  /** Monitor throw used for coverage, m */ reach?: number;
+  hazard?: Record<string, Hazard>;
+  spray?: Record<string, boolean>;
+  /** Hand-edited layout; the app stops placing items once this is set */ items?: FireItem[];
+  /** Moved deluge valves (DV:zone), foam station (FS) and pump station (ST) */ place?: Record<string, [number, number]>;
+  buildings?: FireBuilding[];
+}
+
 export interface Rack { e0: number; e1: number; n: number; width: number; el: number }
 
 export interface Basis {
@@ -109,6 +130,7 @@ export interface Project {
   equipment: Equipment[]; lines: Line[]; instruments: Instrument[];
   docs: Record<string, DocControl>;
   relief?: Record<string, ReliefInput>;
+  fire?: FireConfig;
   /** True once valves or instruments have been edited by hand; rules then stop rewriting them */ rulesLocked?: boolean;
   updated: string;
 }

@@ -3,7 +3,8 @@ import type { Instrument, Line, LineItem, Project } from '../core/types';
 import { isNode } from '../core/types';
 import { CATALOG, port } from '../core/catalog';
 import { resolve, type REq, type RLine } from '../core/resolve';
-import { fluid } from '../core/data';
+import { fluid, npsLabel } from '../core/data';
+import { pumpItems } from '../core/piping';
 import { sig } from '../core/calc';
 import { trips } from '../core/rules';
 import { relief } from '../core/relief';
@@ -14,7 +15,7 @@ import { titleBlock, docNumber, pidKey } from '../docs/register';
 const SCALE: Partial<Record<string, number>> = { column: 1.15, vessel_h: 1.6, vessel_v: 1.6, pump: 2, compressor: 1.8, hx: 1.8, aircooler: 1.7, tank: 1.6, reactor: 1.7, filter: 1.9, heater: 1.5 };
 export const pidItems = (p: Project) => p.equipment.filter(e => !isNode(e.type));
 
-type Slot = { item?: LineItem; insts: Instrument[] };
+type Slot = { item?: LineItem; insts: Instrument[]; tee?: boolean };
 interface Lane { line: RLine; side: 'L' | 'R'; y: number; px: number; py: number; dir: string; incoming: boolean; slots: Slot[]; end: string[]; link?: string; both: boolean; branches: Lane[] }
 
 /** Equipment sheet that shows a tee and its branches */
@@ -48,6 +49,9 @@ export function pid(p: Project, id: string): Sheet {
     const pt = port(e.type, inc ? l.to.port : l.from.port), o = others(l, inc), side = pt.dir === 'L' ? 'L' : pt.dir === 'R' ? 'R' : inc ? 'L' : 'R';
     const owned = o.type === 'tee' && teeOwner(p, o.id) === e.id;
     const lane: Lane = { line: l, side, y: 0, px: cx + pt.x * k, py: cy + pt.y * k, dir: pt.dir, incoming: inc, slots: slotsFor(l, inc, (isNode(o.type) && o.type !== 'tee') || owned), both: (isNode(o.type) && o.type !== 'tee') || owned, end: connector(o), link: linkOf(o), branches: [] };
+    if (e.type === 'pump' && e.spared) { // place for the tee to the standby pump, next to this pump's own items
+      const own = new Set(pumpItems(l, inc ? 'to' : 'from').map(i => i.id)), at = inc ? lane.slots.findIndex(s => s.item && own.has(s.item.id)) : lane.slots.findLastIndex(s => s.item && own.has(s.item.id)) + 1; lane.slots.splice(at < 0 ? lane.slots.length : at, 0, { insts: [], tee: true });
+    }
     if (owned) lane.branches = r.lines.filter(x => x.id !== l.id && (inc ? x.to.eq : x.from.eq) === o.id).map(x => {
       const far = r.eq.get(inc ? x.from.eq : x.to.eq)!; return { ...lane, line: x, slots: slotsFor(x, inc, isNode(far.type) && far.type !== 'tee'), both: isNode(far.type) && far.type !== 'tee', end: connector(far), link: linkOf(far), branches: [] };
     });
@@ -67,6 +71,7 @@ export function pid(p: Project, id: string): Sheet {
   }
   const cvAt = new Map<string, { x: number; y: number; flip: boolean; lane: Lane; item: LineItem }>();
   const xL = 14, xR = W - 14, CW = 50, eqL = cx - hw, eqR = cx + hw;
+  const teeAt: { in?: { x: number; y: number; lane: Lane }; out?: { x: number; y: number; lane: Lane } } = {};
   /** Free places on a lane. `seq` runs outward from the equipment, so incoming lines are in reverse flow order. */
   const gaps = (l: Lane, seq: Slot[], at: (k: number) => number, y: number) => {
     const end = l.incoming ? 'to' as const : l.both && !seq.some(q => q.item?.side === 'from') ? 'to' as const : 'from' as const;
@@ -90,7 +95,7 @@ export function pid(p: Project, id: string): Sheet {
     const seq = l.incoming ? [...slots].reverse() : slots, from = x0 + s * 12, to = cEnd - s * (tw + 14), pitch = Math.min(15, Math.abs(to - from) / Math.max(1, seq.length));
     gaps(l, seq, k => from + s * k * pitch, y);
     seq.forEach((sl, i) => {
-      const x = from + s * (i + 0.5) * pitch;
+      const x = from + s * (i + 0.5) * pitch; if (sl.tee) teeAt[l.incoming ? 'in' : 'out'] = { x, y, lane: l };
       if (sl.item) {
         const it = sl.item, rev = (l.incoming ? -s : s) < 0;
         hits.push({ k: 'item', id: it.id, line: l.line.id, tag: it.tag, x, y, r: 6 });
@@ -119,7 +124,7 @@ export function pid(p: Project, id: string): Sheet {
     if (l.branches.length) {
       const xt = start + s * (14 + l.slots.length * 15);
       { const seq = l.incoming ? [...l.slots].reverse() : l.slots; gaps(l, seq, k => start + s * (12 + k * 15), l.y); }
-      (l.incoming ? [...l.slots].reverse() : l.slots).forEach((sl, i) => { const x = start + s * (12 + (i + 0.5) * 15); sl.insts.forEach(q => hits.push({ k: 'inst', id: q.id, tag: `${q.fn}-${q.loop}`, x, y: l.y - 14, r: 6 })); if (sl.item) hits.push({ k: 'item', id: sl.item.id, line: l.line.id, tag: sl.item.tag, x, y: l.y, r: 6 }); if (!sl.item) { sl.insts.forEach(q => { pen.line(x, l.y, x, l.y - 8.8, 'INSTR'); bubble(pen, x, l.y - 14, q.fn, q.loop, q.loc); }); return; } drawItem(pen, sl.item, x, l.y, { k: 0.9, rev: (l.incoming ? -s : s) < 0 }); pen.text(x, l.y + 5.4, sl.item.tag, 1.6, 'c', { bg: true }); });
+      (l.incoming ? [...l.slots].reverse() : l.slots).forEach((sl, i) => { const x = start + s * (12 + (i + 0.5) * 15); if (sl.tee) teeAt[l.incoming ? 'in' : 'out'] = { x, y: l.y, lane: l }; sl.insts.forEach(q => hits.push({ k: 'inst', id: q.id, tag: `${q.fn}-${q.loop}`, x, y: l.y - 14, r: 6 })); if (sl.item) hits.push({ k: 'item', id: sl.item.id, line: l.line.id, tag: sl.item.tag, x, y: l.y, r: 6 }); if (!sl.item) { sl.insts.forEach(q => { pen.line(x, l.y, x, l.y - 8.8, 'INSTR'); bubble(pen, x, l.y - 14, q.fn, q.loop, q.loc); }); return; } drawItem(pen, sl.item, x, l.y, { k: 0.9, rev: (l.incoming ? -s : s) < 0 }); pen.text(x, l.y + 5.4, sl.item.tag, 1.6, 'c', { bg: true }); });
       pen.text(start + s * 14, l.y - 3.4 - (l.slots.some(q => q.insts.length) ? 18 : 6), l.line.tag, 2.4, s > 0 ? 'l' : 'r', { bg: true });
       pen.line(start, l.y, xt, l.y, ly).circle(xt, l.y, 1.1, 'PROCESS', { fill: '#1b4f9c' });
       l.branches.forEach((b, i) => { b.y = l.y + i * GAP; if (i) pen.line(xt, l.y, xt, b.y, ly); drawLane(b, xt, b.y, x1); flat.push(b); });
@@ -156,6 +161,20 @@ export function pid(p: Project, id: string): Sheet {
       pen.poly(ty === y ? [[ex, y], [x - sg * 5.2, y]] : [[ex, ty], [ex + sg * 5, ty], [ex + sg * 5, y], [x - sg * 5.2, y]], 'INSTR'); draw(g, x, y, sg, 0, s);
     }
   }
+  // Reducers at pump nozzles, and the standby pump with its own piping
+  const reducer = (x: number, y: number, a: number, b: number, v = false) => { const t = `${npsLabel(Math.max(a, b))}x${npsLabel(Math.min(a, b))}`, [p1, p2] = a > b ? [2, 1] : [1, 2]; pen.poly(v ? [[x - p1, y + 1.8], [x + p1, y + 1.8], [x + p2, y - 1.8], [x - p2, y - 1.8]] : [[x - 1.8, y - p1], [x - 1.8, y + p1], [x + 1.8, y + p2], [x + 1.8, y - p2]], 'INSTR', { closed: true, w: 0.3, fill: '#ffffff' }).text(x + (v ? 3.4 : 0), y + (v ? 0.8 : -3), t, 1.6, v ? 'l' : 'c', { bg: true }); };
+  if (e.type === 'pump') {
+    const DY = 96, si = lanes.find(l => l.incoming), so = lanes.find(l => !l.incoming), noz = (dy: number) => { if (si && si.line.ends.to < si.line.size) reducer(si.px - 6, si.py + dy, si.line.size, si.line.ends.to); if (so && so.line.ends.from < so.line.size) reducer(so.px, so.py - 7 + dy, so.line.ends.from, so.line.size, true); };
+    noz(0); if (e.spared) pen.text(cx - 14, cy - hh - 6, `${e.tag}A`, 3, 'r', { b: true, bg: true });
+    if (e.spared && si && so && teeAt.in && teeAt.out) {
+      const a = teeAt.in, b = teeAt.out, by = cy + DY, own = (l: Lane) => new Set(pumpItems(l.line, l.incoming ? 'to' : 'from').map(i => i.id));
+      pen.poly([[a.x, a.y], [a.x, a.y + DY], [si.px, a.y + DY]], 'PROCESS').circle(a.x, a.y, 1.1, 'PROCESS', { fill: '#1b4f9c' }).arrow(si.px, si.py + DY, 1, 0, 3, 'PROCESS');
+      pen.poly([[so.px, so.py + DY], [so.px, b.y + DY], [b.x, b.y + DY], [b.x, b.y]], 'PROCESS').circle(b.x, b.y, 1.1, 'PROCESS', { fill: '#1b4f9c' });
+      drawEquipment(pen.at(cx, by, k), 'pump'); noz(DY); pen.text(cx - 14, by - hh - 6, `${e.tag}B`, 3, 'r', { b: true, bg: true });
+      for (const l of [si, so]) for (const h of hits.filter(q => q.k === 'item' && q.line === l.line.id)) { const it = l.line.items.find(i => i.id === (h as { id: string }).id)!; if (!own(l).has(it.id)) continue; drawItem(pen, it, h.x, h.y + DY, { k: 0.9 }); pen.text(h.x, h.y + DY + (it.kind === 'strainer' ? 7.6 : 5.4), `${it.tag}B`, 1.6, 'c', { bg: true }); }
+      for (const h of hits.filter(q => q.k === 'inst' && /^PG/.test((q as { tag: string }).tag))) { const q = p.instruments.find(i => i.id === (h as { id: string }).id)!; if (q.on.id !== so.line.id || h.x > b.x) continue; pen.line(h.x, b.y + DY, h.x, h.y + DY + 5.2, 'INSTR'); bubble(pen, h.x, h.y + DY, q.fn, `${q.loop}B`, q.loc); }
+    }
+  }
   // Control valves and signals
   const done = new Set<string>(); let ch = 0;
   for (const c of ctrl) {
@@ -180,14 +199,15 @@ export function pid(p: Project, id: string): Sheet {
   }
   for (const [tag, v] of cvAt) {
     drawItem(pen, v.item, v.x, v.y, { k: 0.9, flip: v.flip }); pen.text(v.x, v.y + (v.flip ? -3.4 : 5.4), tag, 1.7, 'c', { bg: true }).text(v.x, v.y + (v.flip ? -5.6 : 7.6), v.item.fail ?? '', 1.6, 'c');
+    { const n = v.lane.line.body[tag], z = v.lane.line.size; if (n && n < z) { reducer(v.x - 6.2, v.y, z, n); reducer(v.x + 6.2, v.y, n, z); } }
     if (!done.has(tag)) { const src = p.instruments.find(i => i.acts === tag); if (src) pen.line(v.x, v.y - 7.2, v.x, v.y - 11, 'SIGNAL', { dash: true }).text(v.x, v.y - 12, `From ${src.fn}-${src.loop}`, 1.7, 'c', { l: 'SIGNAL' }); }
   }
   // Header data and notes
   pen.text(16, 18, e.fullTag, 4.5, 'l', { b: true }).text(16, 23, e.service, 2.8);
   const data: string[] = [...e.summary.map(s => `${s[0]}: ${s[1]}`), e.sides ? e.sides.map(s => `${s.name}: ${sig(s.dp)} barg / ${s.dt} degC`).join('   ') : `Design: ${e.type === 'tank' ? 'atmospheric' : `${sig(e.dp)} barg`} / ${e.dt} degC`, `Material: ${e.material}`, ...(e.motor && !e.summary.some(s => s[0] === 'Motor') ? [`Motor: ${e.motor} kW`] : [])];
   data.forEach((s, i) => pen.text(16, 28 + i * 3.8, s, 2.2));
-  const notes = ['1. Symbols and identification per ISA-5.1.', '2. Valves, instruments and trips are proposed by rule and need HAZOP and vendor confirmation.', '3. Drains, vents and control-valve bypasses are not shown.'];
-  if (e.spared) notes.push(`${notes.length + 1}. ${e.tag}A shown. ${e.tag}B is identical, with its own isolation valves, strainer, check valve and gauge.`);
+  const notes = ['1. Symbols and identification per ISA-5.1.', '2. Valves, instruments and trips are proposed by rule and need HAZOP and vendor confirmation.', '3. High-point vents and low-point drains are on the isometrics. Control-valve bypasses are not shown.'];
+  if (e.spared) notes.push(`${notes.length + 1}. ${e.tag}B is identical to ${e.tag}A. Edit valves on the A side; the B side follows.`);
   for (const d of relief(p).devices.filter(q => q.eqId === id && q.gov)) notes.push(`${notes.length + 1}. ${d.tag}: ${d.isVent ? `${sig(d.gov!.vent!)} Nm3/h air` : `set ${sig(d.set)} barg, ${d.count > 1 ? `${d.count} x ` : ''}orifice ${d.orifice}, NPS ${d.size}`}, governed by ${d.gov!.name.charAt(0).toLowerCase()}${d.gov!.name.slice(1)}.`);
   const tr = trips(p).filter(t => t.cause.on.id === id && t.effects.length);
   tr.forEach(t => notes.push(`${notes.length + 1}. ${t.cause.fn}-${t.cause.loop}: ${t.effects.join(', ')}.`));

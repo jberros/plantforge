@@ -42,13 +42,14 @@ export function docPdf(p: Project, doc: Doc): ArrayBuffer {
   const room = (h: number) => { if (y + h > H - 18) { d.addPage(); y = 34; } };
   const text = (s: string, size: number, o: { b?: boolean; col?: string; ind?: number; gap?: number } = {}) => { d.setFont('helvetica', o.b ? 'bold' : 'normal'); d.setFontSize(size); const ls = d.splitTextToSize(safe(s), W - 2 * m - (o.ind ?? 0)) as string[], lh = size * 0.46; for (const l of ls) { room(lh); d.setFont('helvetica', o.b ? 'bold' : 'normal'); d.setFontSize(size); d.setTextColor(o.col ?? '#16181d'); d.text(l, m + (o.ind ?? 0), y); y += lh; } y += o.gap ?? 2; };
   const st = { font: 'helvetica' as const, fontSize: 8, cellPadding: 1.4, lineColor: '#c3c9d1', lineWidth: 0.1, textColor: '#16181d', overflow: 'linebreak' as const };
-  for (const b of doc.blocks) {
-    if (b.t === 'h') { room(16); y += b.level === 1 ? 3 : 1; text(b.s, b.level === 1 ? 13 : 11, { b: true }); }
+  for (const [i, b] of doc.blocks.entries()) {
+    const next = doc.blocks[i + 1]?.t; // keep headings with the start of a table
+    if (b.t === 'h') { room(next === 'table' || next === 'kv' ? 38 : 20); y += b.level === 1 ? 3 : 1; text(b.s, b.level === 1 ? 13 : 11, { b: true }); }
     else if (b.t === 'p') text(b.s, 10, { gap: 3 }); else if (b.t === 'note') text(b.s, 9, { col: '#9a3412', gap: 3 });
     else if (b.t === 'ul') { for (const i of b.items) { room(6); d.setFontSize(10); d.setTextColor('#16181d'); d.text('\u2022', m + 1, y); text(i, 10, { ind: 5, gap: 0.8 }); } y += 2; }
     else {
-      if (b.title) { room(20); text(b.title, 10.5, { b: true, gap: 0 }); }
-      const kv = b.t === 'kv', head = kv ? [] : [b.head.map(safe)], body = (kv ? b.rows : b.rows).map(r => r.map(c => safe(typeof c === 'number' ? c.toLocaleString('en-US') : c)));
+      if (b.title) { room(28); text(b.title, 10.5, { b: true, gap: 0 }); }
+      room(20); const kv = b.t === 'kv', head = kv ? [] : [b.head.map(safe)], body = (kv ? b.rows : b.rows).map(r => r.map(c => safe(typeof c === 'number' ? c.toLocaleString('en-US') : c)));
       const wide = !kv && b.head.length > 12; autoTable(d, { startY: y, head, body, margin: { left: m, right: m, top: 34, bottom: 18 }, theme: 'grid', styles: { ...st, fontSize: wide ? 6.5 : 8 }, headStyles: { fillColor: '#e8ebef', textColor: '#16181d', fontStyle: 'bold', lineColor: '#c3c9d1', lineWidth: 0.1 }, ...(kv ? { columnStyles: { 0: { cellWidth: land ? 80 : 55, fontStyle: 'bold' as const } } } : {}) }); y = last() + 7;
     }
   }

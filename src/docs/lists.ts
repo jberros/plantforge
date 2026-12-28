@@ -2,13 +2,14 @@
 import type { Project } from '../core/types';
 import { isNode } from '../core/types';
 import { resolve, cvSizing, rhoOf, type REq } from '../core/resolve';
-import { mto, piping } from '../core/piping';
+import { legs, mto, piping, pumpItems } from '../core/piping';
 import { fluid, npsLabel, pipeClass, PIPE_CLASSES } from '../core/data';
 import { sig } from '../core/calc';
 import { contingencies, relief } from '../core/relief';
 import { CATALOG, isRotating, isVessel } from '../core/catalog';
 import { instTag, trips } from '../core/rules';
 import { table, note, type Doc } from './doc';
+import { KIND, fire } from '../core/fire';
 import { inPhase, docNumber, pidKey } from './register';
 
 const f = sig, r1 = (x: number) => Math.round(x * 10) / 10;
@@ -21,15 +22,15 @@ export const equipmentList = (p: Project): Doc => ({ key: 'EQL', title: 'Equipme
 
 export const lineList = (p: Project): Doc => { const pp = piping(p); return { key: 'LL', title: 'Line list', landscape: true, blocks: [table(
   ['Line number', 'From', 'To', 'Fluid', 'Phase', 'NPS', 'Sch', 'Wall mm', 'Flow kg/h', 'Oper. barg / degC', 'Design barg / degC', 'Test barg', 'v m/s', 'dP bar/100 m', 'Insul.', 'Length m'],
-  resolve(p).lines.map(l => [l.tag, l.fromEq.tag, l.toEq.tag, fluid(l.fluid).name, l.stream.phase, npsLabel(l.size), l.sch, r1(l.thk), Math.round(l.stream.flow), `${f(l.stream.p)} / ${l.stream.t}`, `${f(l.dp)} / ${l.dt}`, f(l.testP), f(l.hyd.v), f(l.hyd.dp100), l.insulation, r1(pp.runs.get(l.id)?.length ?? 0)])), note('Phase: L liquid, V vapour, M mixed. Insulation: N none, H heat conservation, C cold, P personnel protection. Length is along the routed centreline.')] }; };
+  resolve(p).lines.map(l => [l.tag, l.fromEq.tag, l.toEq.tag, fluid(l.fluid).name, l.stream.phase, npsLabel(l.size), l.sch, r1(l.thk), Math.round(l.stream.flow), `${f(l.stream.p)} / ${l.stream.t}`, `${f(l.dp)} / ${l.dt}`, f(l.testP), f(l.hyd.v), f(l.hyd.dp100), l.insulation, r1(legs(pp.runs.get(l.id)!).reduce((s, g) => s + g.length, 0))])), note('Phase: L liquid, V vapour, M mixed. Insulation: N none, H heat conservation, C cold, P personnel protection. Length is along the routed centreline and includes the standby pump branch.')] }; };
 
 const VN: Record<string, string> = { gate: 'Gate valve', globe: 'Globe valve', ball: 'Ball valve', butterfly: 'Butterfly valve', check: 'Check valve', strainer: 'Strainer', blind: 'Spectacle blind' };
 export const valveList = (p: Project): Doc => ({ key: 'VL', title: 'Valve list', landscape: true, blocks: [table(['Tag', 'Type', 'NPS', 'Rating', 'Piping class', 'Line number', 'Design barg / degC', 'End connection'],
-  resolve(p).lines.flatMap(l => l.items.filter(i => VN[i.kind]).map(i => [i.tag, VN[i.kind], npsLabel(l.size), `Class ${l.rating}`, l.clsCode, l.tag, `${f(l.dp)} / ${l.dt}`, 'Flanged RF'])))] });
+  resolve(p).lines.flatMap(l => { const side = l.toEq.type === 'pump' && l.toEq.spared ? 'to' as const : l.fromEq.type === 'pump' && l.fromEq.spared ? 'from' as const : null; return [...l.items, ...(side ? pumpItems(l, side).map(i => ({ ...i, tag: `${i.tag}B` })) : [])].filter(i => VN[i.kind]).map(i => [i.tag, VN[i.kind], npsLabel(l.size), `Class ${l.rating}`, l.clsCode, l.tag, `${f(l.dp)} / ${l.dt}`, 'Flanged RF']); })), note('Tags ending in B serve the standby pump.')] });
 
 export const mtoDoc = (p: Project): Doc => { const m = mto(p); return { key: 'MTO', title: 'Piping material take-off', landscape: true, blocks: [
   table(['Item', 'Description', 'Size', 'Class', 'Quantity', 'Unit', 'Mass kg'], m.map(x => [x.item, x.desc, x.size, x.cls, x.qty, x.unit, Math.round(x.mass)])),
-  note(`Net quantities from the routed 3D model; total about ${f(m.reduce((s, x) => s + x.mass, 0) / 1000)} t. Add wastage and growth allowances before purchase. Standby pump piping, drains, vents, instrument connections and supports are not included. Masses of fittings and valves are estimates.`)] }; };
+  note(`Net quantities from the routed 3D model; total about ${f(m.reduce((s, x) => s + x.mass, 0) / 1000)} t. Add wastage and growth allowances before purchase. Standby pump piping, reducers, vents, drains and instrument connections are included. Supports, steam traps and sample points are not. Masses of fittings and valves are estimates.`)] }; };
 
 export const instrumentIndex = (p: Project): Doc => { const r = resolve(p); const loc = { field: 'Field', dcs: 'DCS', sis: 'SIS', local: 'Local' };
   const rows = p.instruments.map(i => { const on = i.on.kind === 'eq' ? r.eq.get(i.on.id)?.tag : r.line.get(i.on.id)?.tag; return [instTag(i), i.service, on ?? '-', loc[i.loc], i.loop, i.acts ?? '-'] as (string | number)[]; });
@@ -44,14 +45,19 @@ export function ioPoints(p: Project): Io[] {
     if (i.kind === 'cv') o.push({ tag: i.tag, service: l.tag, type: 'AO', system: 'DCS', signal: '4-20 mA HART' });
     if (i.kind === 'sdv') o.push({ tag: i.tag, service: `${l.tag}, solenoid`, type: 'DO', system: 'SIS', signal: '24 V DC' }, { tag: i.tag.replace('SDV', 'ZSO'), service: `${i.tag} open`, type: 'DI', system: 'SIS', signal: '24 V DC contact' }, { tag: i.tag.replace('SDV', 'ZSC'), service: `${i.tag} closed`, type: 'DI', system: 'SIS', signal: '24 V DC contact' });
   }
-  for (const m of loads(p).filter(x => x.motor)) { o.push({ tag: `${m.tag}-RUN`, service: 'Motor running', type: 'DI', system: 'DCS', signal: 'MCC contact' }, { tag: `${m.tag}-FLT`, service: 'Motor fault', type: 'DI', system: 'DCS', signal: 'MCC contact' }, { tag: `${m.tag}-CMD`, service: 'Start / stop command', type: 'DO', system: 'DCS', signal: '24 V DC' }, { tag: `${m.tag}-ESD`, service: 'Trip', type: 'DO', system: 'SIS', signal: '24 V DC' }); if (m.vsd) o.push({ tag: `SC-${m.tag}`, service: 'Speed reference', type: 'AO', system: 'DCS', signal: '4-20 mA' }); }
+  for (const m of loads(p).filter(x => x.motor && x.eq)) { o.push({ tag: `${m.tag}-RUN`, service: 'Motor running', type: 'DI', system: 'DCS', signal: 'MCC contact' }, { tag: `${m.tag}-FLT`, service: 'Motor fault', type: 'DI', system: 'DCS', signal: 'MCC contact' }, { tag: `${m.tag}-CMD`, service: 'Start / stop command', type: 'DO', system: 'DCS', signal: '24 V DC' }, { tag: `${m.tag}-ESD`, service: 'Trip', type: 'DO', system: 'SIS', signal: '24 V DC' }); if (m.vsd) o.push({ tag: `SC-${m.tag}`, service: 'Speed reference', type: 'AO', system: 'DCS', signal: '4-20 mA' }); }
+  const x = fire(p), fg = (tag: string, service: string, type: Io['type'], signal: string) => o.push({ tag, service, type, system: 'F&G', signal });
+  for (const i of x.items) { if (i.kind === 'flame' || i.kind === 'gas') fg(i.tag, KIND[i.kind].name, 'AI', '4-20 mA HART'); if (i.kind === 'mcp') fg(i.tag, KIND.mcp.name, 'DI', '24 V DC supervised'); if (i.kind === 'siren') fg(i.tag, KIND.siren.name, 'DO', '24 V DC supervised'); }
+  for (const d of x.deluges) { fg(`XV-${d.tag}`, `${d.tag} solenoid`, 'DO', '24 V DC supervised'); fg(`PSH-${d.tag}`, `${d.tag} flowing`, 'DI', '24 V DC supervised'); }
+  for (let i = 0; i < x.station.pumps.count; i++) for (const s of ['RUN', 'FLT', 'AUTO']) fg(`P-F${p.area + 1 + i}-${s}`, `Fire pump ${{ RUN: 'running', FLT: 'fault', AUTO: 'in automatic' }[s]}`, 'DI', 'Controller contact');
+  for (const t of x.station.tanks) fg(`LT-${t.tag}`, `${t.tag} level`, 'AI', '4-20 mA HART'); fg('PT-FWM', 'Fire main pressure', 'AI', '4-20 mA HART'); fg('ESD-FG', 'Fire and gas trip to SIS', 'DO', '24 V DC');
   return o;
 }
 export const ioList = (p: Project): Doc => { const io = ioPoints(p), n = (s: string, t: string) => io.filter(i => i.system === s && i.type === t).length; return { key: 'IO', title: 'I/O list', landscape: true, blocks: [
-  table(['System', 'AI', 'AO', 'DI', 'DO', 'Total', 'With 20 % spare'], ['DCS', 'SIS'].map(s => { const t = io.filter(i => i.system === s).length; return [s, n(s, 'AI'), n(s, 'AO'), n(s, 'DI'), n(s, 'DO'), t, Math.ceil(t * 1.2)]; }), 'Summary'),
+  table(['System', 'AI', 'AO', 'DI', 'DO', 'Total', 'With 20 % spare'], ['DCS', 'SIS', 'F&G'].map(s => { const t = io.filter(i => i.system === s).length; return [s, n(s, 'AI'), n(s, 'AO'), n(s, 'DI'), n(s, 'DO'), t, Math.ceil(t * 1.2)]; }), 'Summary'),
   table(['Tag', 'Service', 'Type', 'System', 'Signal'], io.map(i => [i.tag, i.service, i.type, i.system, i.signal]), 'Points')] }; };
 
-export interface Load { tag: string; desc: string; rated: number; absorbed: number; kv: number; duty: 'Continuous' | 'Standby' | 'Allowance'; motor: boolean; vsd: boolean; kva: number; amps: number; eq?: string }
+export interface Load { tag: string; desc: string; rated: number; absorbed: number; kv: number; duty: 'Continuous' | 'Standby' | 'Allowance' | 'Fire only'; motor: boolean; vsd: boolean; kva: number; amps: number; eq?: string }
 export function loads(p: Project): Load[] {
   const o: Load[] = [], add = (tag: string, desc: string, rated: number, absorbed: number, duty: Load['duty'], eq?: string, motor = true, vsd = false) => {
     if (!rated) return; const mv = rated >= 200, kv = mv ? p.basis.voltageMV / 1000 : p.basis.voltageLV / 1000, eff = rated < 5 ? 0.86 : rated < 50 ? 0.92 : 0.95, pf = 0.86, kva = motor ? absorbed / eff / pf : absorbed / 0.9;
@@ -64,14 +70,15 @@ export function loads(p: Project): Load[] {
     else if (e.type === 'aircooler') for (const s of ['A', 'B']) add(`${e.tag}-M${s}`, `${e.service}, fan ${s}`, e.motor, e.absorbed / 2, 'Continuous', e.id, true, vsd);
     else if (e.type === 'reactor') add(`${e.tag}-M`, `${e.service}, agitator`, e.motor, e.absorbed, 'Continuous', e.id);
   }
-  if (o.length) { add('LP-1', 'Lighting and small power', 30, 30, 'Allowance', undefined, false); add('UPS-1', 'Control and safety systems UPS', 20, 20, 'Allowance', undefined, false); }
+  const fx = fire(p), u = fx.station.pumps; for (let i = 0; i < u.duty; i++) add(`P-F${p.area + 1 + 2 * i}`, 'Electric fire pump', u.motor, u.motor * 0.9, 'Fire only'); add(`P-F${p.area + 9}`, 'Jockey pump', u.jockey.motor, u.jockey.motor * 0.8, 'Continuous');
+  if (p.lines.length) { add('LP-1', 'Lighting and small power', 30, 30, 'Allowance', undefined, false); add('UPS-1', 'Control and safety systems UPS', 20, 20, 'Allowance', undefined, false); if (fx.zones.length) add('FGP-1', 'Fire and gas panel', 5, 3, 'Allowance', undefined, false); }
   return o;
 }
 export function transformer(p: Project) { const d = loads(p).filter(l => l.kv <= 1 && l.duty !== 'Standby').reduce((s, l) => s + l.kva, 0); return { demand: d, kva: [100, 160, 250, 400, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150].find(x => x >= d * 1.25) ?? Math.ceil(d * 1.25 / 500) * 500 }; }
 export const loadList = (p: Project): Doc => { const l = loads(p), t = transformer(p); return { key: 'ELL', title: 'Electrical load list', landscape: true, blocks: [
   table(['Tag', 'Description', 'Duty', 'Voltage kV', 'Rated kW', 'Absorbed kW', 'Demand kVA', 'Full-load A', 'Drive'], l.map(x => [x.tag, x.desc, x.duty, x.kv, x.rated, r1(x.absorbed), x.duty === 'Standby' ? 0 : r1(x.kva), r1(x.amps), x.vsd ? 'VSD' : x.motor ? 'DOL' : '-'])),
-  table(['Total', 'Value'], [['Running demand, kVA', Math.round(l.filter(x => x.duty !== 'Standby').reduce((s, x) => s + x.kva, 0))], ['LV demand, kVA', Math.round(t.demand)], ['Selected transformer, kVA', t.kva]], 'Summary'),
-  note('Motors of 200 kW and above are fed at medium voltage. Power factor 0.86 and motor efficiency by size are assumed. Lighting and UPS are allowances.')] }; };
+  table(['Total', 'Value'], [['Running demand, kVA', Math.round(l.filter(RUNS).reduce((s, x) => s + x.kva, 0))], ['Demand with fire pump running, kVA', Math.round(l.filter(x => x.duty !== 'Standby').reduce((s, x) => s + x.kva, 0))], ['LV demand, kVA', Math.round(t.demand)], ['Selected transformer, kVA', t.kva]], 'Summary'),
+  note('The transformer covers the electric fire pump on top of the running load. Fire pumps have their own feeder from ahead of the main breaker. Motors of 200 kW and above are fed at medium voltage. Power factor 0.86 and motor efficiency by size are assumed. Lighting and UPS are allowances.')] }; };
 
 const AMP: [number, number][] = [[2.5, 32], [4, 42], [6, 54], [10, 75], [16, 100], [25, 127], [35, 158], [50, 192], [70, 246], [95, 298], [120, 346], [150, 399], [185, 456], [240, 538]];
 export const cableSchedule = (p: Project): Doc => ({ key: 'CABLE', title: 'Power cable schedule', landscape: true, blocks: [table(['Cable', 'From', 'To', 'Voltage kV', 'Current A', 'Conductors', 'Length m', 'Volt drop %'],
@@ -82,14 +89,15 @@ export const cableSchedule = (p: Project): Doc => ({ key: 'CABLE', title: 'Power
   })), note('First estimate: ampacity for multicore XLPE in air with 0.8 grouping factor, 3 % running volt drop. The switchroom is assumed at the west end of the pipe rack. Short-circuit withstand and motor starting are not checked. MV cables need separate sizing.')] });
 
 export const foundationList = (p: Project): Doc => { const q = 0.613 * p.basis.windSpeed ** 2 / 1e6; return { key: 'FDN', title: 'Foundation loading schedule', landscape: true, blocks: [table(['Tag', 'Service', 'East', 'North', 'Base EL', 'Empty kN', 'Operating kN', 'Hydrotest kN', 'Wind shear kN', 'Wind moment kN.m', 'Minimum bearing area m2'],
-  majors(p).map(e => { const b = e.boxes, w = Math.max(...b.map(x => x.max[0] - x.min[0])), d = Math.max(...b.map(x => x.max[1] - x.min[1])), ht = Math.max(...b.map(x => x.max[2])) - e.el, face = Math.max(w, d) * ht, shape = ['vessel_v', 'column', 'tank', 'reactor', 'filter'].includes(e.type) ? 0.7 : 1.2, V = q * 1000 * shape * face, g = 9.81 / 1000, W = Math.max(e.massOp, isVessel(e.type) || e.type === 'tank' ? e.massTest : 0) * g; return [e.fullTag, e.service, e.e, e.n, e.el, Math.round(e.massEmpty * g), Math.round(e.massOp * g), Math.round(e.massTest * g), Math.round(V), Math.round(V * ht / 2), r1(W / (p.basis.soilBearing * 0.85))]; })),
+  majors(p).map(e => { const b = e.boxes, w = Math.max(...b.map(x => x.max[0] - x.min[0])), d = Math.max(...b.map(x => x.max[1] - x.min[1])), ht = Math.max(...b.map(x => x.max[2])) - e.el, face = Math.max(w, d) * ht, shape = ['vessel_v', 'column', 'tank', 'reactor', 'filter'].includes(e.type) ? 0.7 : 1.2, V = q * 1000 * shape * face, g = 9.81 / 1000, W = Math.max(e.massOp, isVessel(e.type) || e.type === 'tank' ? e.massTest : 0) * g; return [e.fullTag, e.service, e.e, e.n, e.el, Math.round(e.massEmpty * g), Math.round(e.massOp * g), Math.round(e.massTest * g), Math.round(V), Math.round(V * ht / 2), r1(W / (p.basis.soilBearing * 0.85))]; }).concat(fire(p).station.tanks.map(t => { const g = 9.81 / 1000, em = Math.PI * t.D * (t.H + t.D / 2) * 0.007 * 7850 * 1.15, full = em + Math.PI * t.D ** 2 / 4 * t.H * 1000, V = q * 1000 * 0.7 * t.D * t.H; return [t.tag, 'Fire water tank', t.e, t.n, 0, Math.round(em * g), Math.round(full * g), Math.round(full * g), Math.round(V), Math.round(V * t.H / 2), r1(full * g / (p.basis.soilBearing * 0.85))]; }))),
   note(`Static wind pressure at ${p.basis.windSpeed} m/s without height, gust or dynamic factors. Seismic loads are not included. Bearing area uses ${p.basis.soilBearing} kPa allowable with 15 % allowance for footing weight, vertical load only. Weights are estimates until vendor data are received. Tank loads act on the full tank base.`)] }; };
 
 export const utilitySummary = (p: Project): Doc => { const r = resolve(p), u = r.lines.filter(l => fluid(l.fluid).utility && r.eq.get(l.from.eq)?.type === 'bl_in'); return { key: 'UTIL', title: 'Utility summary', blocks: [
   table(['Utility', 'Consumer', 'Line', 'Flow kg/h', 'Flow m3/h', 'Supply barg / degC'], u.map(l => [fluid(l.fluid).name, l.toEq.tag, l.tag, Math.round(l.stream.flow), l.stream.phase === 'L' ? r1(l.stream.flow / rhoOf(l.stream)) : '-', `${f(l.stream.p)} / ${l.stream.t}`]), 'Consumers'),
   table(['Utility', 'Total kg/h', 'Design kg/h (+20 %)'], [...new Set(u.map(l => l.fluid))].map(c => { const s = u.filter(l => l.fluid === c).reduce((a, l) => a + l.stream.flow, 0); return [fluid(c).name, Math.round(s), Math.round(s * 1.2)]; }), 'Totals'),
-  table(['Power', 'kW'], [['Running absorbed power', Math.round(loads(p).filter(l => l.duty !== 'Standby').reduce((s, l) => s + l.absorbed, 0))], ['Connected power', Math.round(loads(p).reduce((s, l) => s + l.rated, 0))]], 'Electric power')] }; };
+  table(['Power', 'kW'], [['Running absorbed power', Math.round(loads(p).filter(RUNS).reduce((s, l) => s + l.absorbed, 0))], ['Connected power', Math.round(loads(p).reduce((s, l) => s + l.rated, 0))]], 'Electric power')] }; };
 
+const RUNS = (l: Load) => l.duty !== 'Standby' && l.duty !== 'Fire only';
 const STATUS = { sized: 'Sized', na: 'Does not apply', data: 'Needs data', skip: 'Excluded by user' };
 export const reliefSummary = (p: Project): Doc => { const rf = relief(p), v = rf.devices.filter(d => !d.isVent), t = rf.devices.filter(d => d.isVent); return { key: 'RELIEF', title: 'Relief valve sizing and flare loads', landscape: true, blocks: [
   table(['Valve', 'Protects', 'Set barg', 'Governing case', 'Load kg/h', 'Relieving kPa(a)', 'T degC', 'Area mm2', 'Qty', 'Orifice', 'NPS', 'Type'], v.map(d => [d.tag, d.protects, f(d.set), d.gov?.name ?? 'Open', d.gov ? Math.round(d.gov.W) : '-', d.gov ? Math.round(d.gov.P1) : '-', d.gov ? Math.round(d.gov.T) : '-', d.gov ? f(d.area) : '-', d.count, d.orifice, d.size, d.type]), 'Relief valves'),
@@ -104,7 +112,7 @@ export const pipeClasses = (p: Project): Doc => { const used = new Set(resolve(p
 export const causeEffect = (p: Project): Doc => { const t = trips(p), fx = [...new Set(t.flatMap(x => x.effects))]; return { key: 'CE', title: 'Cause and effect chart', landscape: true, blocks: [table(['Cause', 'Service', ...fx], t.map(x => [instTag(x.cause), x.cause.service, ...fx.map(e => x.effects.includes(e) ? 'X' : '')])), note('Proposed by rule from the P&ID connections. Trip actions, set points, voting and SIL targets come from the HAZOP and LOPA.')] }; };
 
 export const instrumentSheets = (p: Project): Doc => { const r = resolve(p); return { key: 'IDS', title: 'Control and relief valve datasheets', landscape: true, blocks: [
-  table(['Tag', 'Line', 'NPS', 'Fluid', 'Phase', 'Flow kg/h', 'Design flow kg/h', 'P1 bar(a)', 'dP bar', 'T degC', 'Density kg/m3', 'Viscosity cP', 'Required Cv', 'Fails', 'Body / rating'], r.lines.flatMap(l => cvSizing(l).map(c => [c.tag, l.tag, npsLabel(l.size), fluid(l.fluid).name, l.stream.phase, Math.round(l.stream.flow), Math.round(l.stream.flow * 1.1), f(c.p1), f(c.dp), l.stream.t, f(l.rho), l.stream.mu, f(c.cv), l.items.find(i => i.tag === c.tag)?.fail ?? '-', `${l.mat.includes('316') ? 'CF3M' : 'WCB'}, Class ${l.rating}`])), 'Control valves'),
+  table(['Tag', 'Line', 'NPS', 'Fluid', 'Phase', 'Flow kg/h', 'Design flow kg/h', 'P1 bar(a)', 'dP bar', 'T degC', 'Density kg/m3', 'Viscosity cP', 'Required Cv', 'Body NPS', 'Fails', 'Body / rating'], r.lines.flatMap(l => cvSizing(l).map(c => [c.tag, l.tag, npsLabel(l.size), fluid(l.fluid).name, l.stream.phase, Math.round(l.stream.flow), Math.round(l.stream.flow * 1.1), f(c.p1), f(c.dp), l.stream.t, f(l.rho), l.stream.mu, f(c.cv), npsLabel(l.body[c.tag] ?? l.size), l.items.find(i => i.tag === c.tag)?.fail ?? '-', `${l.mat.includes('316') ? 'CF3M' : 'WCB'}, Class ${l.rating}`])), 'Control valves'),
   table(['Tag', 'Line', 'NPS', 'Rating', 'Design barg / degC', 'Fails', 'Closing time', 'Seat leakage', 'Actuator'], r.lines.flatMap(l => l.items.filter(i => i.kind === 'sdv').map(i => [i.tag, l.tag, npsLabel(l.size), `Class ${l.rating}`, `${f(l.dp)} / ${l.dt}`, i.fail ?? 'FC', `${Math.max(2, Math.ceil(l.size))} s max`, 'Tight shut-off', 'Pneumatic, spring return'])), 'Shutdown valves'),
   table(['Tag', 'Protects', 'Set barg', 'Relieving kPa(a)', 'Governing case', 'Phase', 'Load kg/h', 'T degC', 'Area mm2', 'Qty', 'Orifice', 'NPS', 'Type', 'Back pressure %'], relief(p).devices.filter(d => !d.isVent).map(d => [d.tag, d.protects, f(d.set), d.gov ? Math.round(d.gov.P1) : '-', d.gov?.name ?? 'Open', d.gov ? { V: 'Vapour', L: 'Liquid', M: 'Two-phase' }[d.gov.phase!] : '-', d.gov ? Math.round(d.gov.W) : '-', d.gov ? Math.round(d.gov.T) : '-', d.gov ? f(d.area) : '-', d.count, d.orifice, d.size, d.type, f(d.backPct)]), 'Relief valves'),
   note('Control-valve pressure drops are assumed (greater of 0.7 bar or 25 % of inlet pressure). Replace them with the hydraulic calculation before enquiry.')] }; };

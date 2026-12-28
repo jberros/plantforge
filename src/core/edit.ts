@@ -6,6 +6,7 @@ import { resolve, rhoOf, type REq } from './resolve';
 import { spareOffset } from './piping';
 import { relief } from './relief';
 import { applyRules } from './rules';
+import { cleanFire } from './fireedit';
 
 export type Result = { ok: true; project: Project; id?: string } | { ok: false; error: string };
 const touch = (p: Project): Project => ({ ...p, updated: new Date().toISOString() });
@@ -58,7 +59,7 @@ export const moveEquipment = (p: Project, id: string, x: number, y: number) => t
 export function patchEquipment(p: Project, id: string, o: Partial<Equipment>): Result {
   if (o.tag !== undefined) { const t = o.tag.trim(); if (!/^[A-Za-z0-9][\w./-]{0,19}$/.test(t)) return { ok: false, error: 'Use letters, digits and - . / for a tag, 20 characters at most.' }; if (p.equipment.some(e => e.id !== id && e.tag === t)) return { ok: false, error: `${t} is already used.` }; o = { ...o, tag: t }; }
   const old = p.equipment.find(e => e.id === id); let docs = p.docs;
-  if (old && o.tag && o.tag !== old.tag) { docs = Object.fromEntries(Object.entries(docs).map(([k, v]) => [['PID', 'DS'].includes(k.split(':')[0]) && k.split(':')[1] === old.tag ? `${k.split(':')[0]}:${o.tag}` : k, v])); }
+  if (old && o.tag && o.tag !== old.tag) { docs = Object.fromEntries(Object.entries(docs).map(([k, v]) => [['PID', 'DS', 'HYD'].includes(k.split(':')[0]) && k.split(':')[1] === old.tag ? `${k.split(':')[0]}:${o.tag}` : k, v])); }
   if (['e', 'n', 'el', 'rot'].some(k => k in o)) o = { ...o, autoPos: false };
   const q = { ...p, docs, equipment: p.equipment.map(e => e.id === id ? { ...e, ...o } : e) };
   return { ok: true, project: 'tag' in o || 'spared' in o ? relink(q) : touch(settle(q)) };
@@ -121,7 +122,7 @@ export function parseProject(text: string): Result {
   const ids = new Set(p.equipment.map(e => e.id));
   if (p.equipment.some(e => !CATALOG[e.type] || typeof e.tag !== 'string' || typeof e.material !== 'string' || ![e.x, e.y, e.e, e.n, e.el].every(Number.isFinite) || !e.params)) return { ok: false, error: 'An equipment record in this file is damaged.' };
   if (p.lines.some(l => !ids.has(l.from?.eq) || !ids.has(l.to?.eq) || !l.stream?.comp || !Array.isArray(l.items) || !Number.isFinite(l.stream.flow))) return { ok: false, error: 'A line record in this file is damaged.' };
-  const q = { ...p, docs: p.docs ?? {} };
+  const q = { ...p, docs: p.docs ?? {}, fire: cleanFire(p.fire) };
   // Files from before version 0.2 have no thermal, compressor or tank relief devices
   return { ok: true, project: !q.rulesLocked && relief(q).missing.length ? applyRules(q) : q };
 }

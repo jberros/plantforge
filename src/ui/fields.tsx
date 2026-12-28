@@ -7,8 +7,9 @@ export function Num({ label, unit, value, onChange, placeholder, min, max, optio
   const input = (id?: string) => <input id={id} aria-label={bare ? label : undefined} inputMode="decimal" value={s} placeholder={placeholder} aria-invalid={!!bad} title={bad || undefined} onChange={e => setS(e.target.value)} onBlur={done} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />;
   return bare ? input() : <Field label={label} unit={unit} hint={bad}>{id => input(id)}</Field>;
 }
-export function Text({ label, value, onChange, area }: { label: string; value: string; onChange: (v: string) => void; area?: boolean }) {
+export function Text({ label, value, onChange, area, bare }: { label: string; value: string; onChange: (v: string) => void; area?: boolean; bare?: boolean }) {
   const [s, setS] = useState(value); useEffect(() => setS(value), [value]); const done = () => { if (s !== value) onChange(s); };
+  if (bare) return <input aria-label={label} value={s} onChange={e => setS(e.target.value)} onBlur={done} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />;
   return <Field label={label}>{id => area ? <textarea id={id} rows={4} value={s} onChange={e => setS(e.target.value)} onBlur={done} /> : <input id={id} value={s} onChange={e => setS(e.target.value)} onBlur={done} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />}</Field>;
 }
 export function Pick<T extends string>({ label, value, options, onChange, bare }: { label: string; value: T; options: readonly (T | [T, string])[]; onChange: (v: T) => void; bare?: boolean }) {

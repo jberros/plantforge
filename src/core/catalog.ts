@@ -18,17 +18,17 @@ export const CATALOG: Record<EqType, CatalogEntry> = {
   vessel_v: {
     type: 'vessel_v', name: 'Vertical vessel', prefix: 'V', w: 24, h: 62,
     ports: [p('in', 'Feed', -12, -4, 'L', 'in'), p('gas', 'Vapour outlet', 0, -31, 'U', 'out'), p('liq', 'Liquid outlet', 0, 31, 'D', 'out')],
-    inputs: [['D', 'Inside diameter', 'm', null], ['L', 'Tan-tan length', 'm', null], ['tret', 'Liquid hold-up', 'min', 3], ['K', 'Souders-Brown K', 'm/s', 0.107], ['latent', 'Latent heat (fire case)', 'kJ/kg', 300], ['mwr', 'Relief vapour MW', 'kg/kmol', 60]],
+    inputs: [['h0', 'Skirt height', 'm', 2], ['D', 'Inside diameter', 'm', null], ['L', 'Tan-tan length', 'm', null], ['tret', 'Liquid hold-up', 'min', 3], ['K', 'Souders-Brown K', 'm/s', 0.107], ['latent', 'Latent heat (fire case)', 'kJ/kg', 300], ['mwr', 'Relief vapour MW', 'kg/kmol', 60]],
   },
   vessel_h: {
     type: 'vessel_h', name: 'Horizontal vessel', prefix: 'V', w: 76, h: 26,
     ports: [p('in', 'Feed', -28, -13, 'U', 'in'), p('gas', 'Vapour outlet', 24, -13, 'U', 'out'), p('liq', 'Liquid outlet', 26, 13, 'D', 'out'), p('water', 'Heavy liquid outlet', -8, 13, 'D', 'out')],
-    inputs: [['D', 'Inside diameter', 'm', null], ['L', 'Tan-tan length', 'm', null], ['tret', 'Liquid retention', 'min', 5], ['K', 'Souders-Brown K', 'm/s', 0.107], ['latent', 'Latent heat (fire case)', 'kJ/kg', 300], ['mwr', 'Relief vapour MW', 'kg/kmol', 60]],
+    inputs: [['h0', 'Saddle height', 'm', 1.5], ['D', 'Inside diameter', 'm', null], ['L', 'Tan-tan length', 'm', null], ['tret', 'Liquid retention', 'min', 5], ['K', 'Souders-Brown K', 'm/s', 0.107], ['latent', 'Latent heat (fire case)', 'kJ/kg', 300], ['mwr', 'Relief vapour MW', 'kg/kmol', 60]],
   },
   column: {
     type: 'column', name: 'Trayed column', prefix: 'C', w: 26, h: 150,
     ports: [p('feed', 'Feed', -13, 5, 'L', 'in'), p('ovhd', 'Overhead vapour', 0, -75, 'U', 'out'), p('reflux', 'Reflux', 13, -58, 'R', 'in'), p('rb_in', 'Reboiler return', 13, 44, 'R', 'in'), p('rb_out', 'Reboiler draw', 13, 62, 'R', 'out'), p('btms', 'Bottoms', 0, 75, 'D', 'out')],
-    inputs: [['D', 'Inside diameter', 'm', null], ['L', 'Tan-tan height', 'm', null], ['trays', 'Number of trays', '', 30], ['spacing', 'Tray spacing', 'm', 0.6], ['flood', 'Percent of flood', '%', 80], ['K', 'Flooding factor', 'm/s', 0.085], ['latent', 'Latent heat (fire case)', 'kJ/kg', 360], ['mwr', 'Relief vapour MW', 'kg/kmol', 85]],
+    inputs: [['h0', 'Skirt height', 'm', 4], ['D', 'Inside diameter', 'm', null], ['L', 'Tan-tan height', 'm', null], ['trays', 'Number of trays', '', 30], ['spacing', 'Tray spacing', 'm', 0.6], ['flood', 'Percent of flood', '%', 80], ['K', 'Flooding factor', 'm/s', 0.085], ['latent', 'Latent heat (fire case)', 'kJ/kg', 360], ['mwr', 'Relief vapour MW', 'kg/kmol', 85]],
   },
   tank: {
     type: 'tank', name: 'Storage tank', prefix: 'TK', w: 58, h: 46,
@@ -63,7 +63,7 @@ export const CATALOG: Record<EqType, CatalogEntry> = {
   reactor: {
     type: 'reactor', name: 'Stirred-tank reactor', prefix: 'R', w: 42, h: 58,
     ports: [p('in1', 'Feed 1', -10, -29, 'U', 'in'), p('in2', 'Feed 2', 10, -29, 'U', 'in'), p('out', 'Product', 0, 29, 'D', 'out'), p('jin', 'Jacket inlet', -21, 14, 'L', 'in'), p('jout', 'Jacket outlet', 21, -8, 'R', 'out')],
-    inputs: [['D', 'Inside diameter', 'm', null], ['L', 'Tan-tan length', 'm', null], ['tau', 'Residence time', 'min', 30], ['fill', 'Fill level', '%', 75], ['agit', 'Agitator power', 'kW/m3', 0.8], ['duty', 'Jacket duty', 'kW', 0], ['U', 'Jacket U', 'W/m2.K', 450], ['latent', 'Latent heat (fire case)', 'kJ/kg', 2200], ['mwr', 'Relief vapour MW', 'kg/kmol', 18]],
+    inputs: [['h0', 'Leg height', 'm', 2.2], ['D', 'Inside diameter', 'm', null], ['L', 'Tan-tan length', 'm', null], ['tau', 'Residence time', 'min', 30], ['fill', 'Fill level', '%', 75], ['agit', 'Agitator power', 'kW/m3', 0.8], ['duty', 'Jacket duty', 'kW', 0], ['U', 'Jacket U', 'W/m2.K', 450], ['latent', 'Latent heat (fire case)', 'kJ/kg', 2200], ['mwr', 'Relief vapour MW', 'kg/kmol', 18]],
   },
   filter: {
     type: 'filter', name: 'Filter', prefix: 'F', w: 20, h: 36,

@@ -3,7 +3,7 @@ import type { Equipment, Line, Project, Stream } from './types';
 import { isNode } from './types';
 import { CATALOG, isVessel, localBoxes, localNozzles, toWorld, boxToWorld, type Box, type Nozzle } from './catalog';
 import * as C from './calc';
-import { family, pickRating, pipeClass, plateMat, allowable, od, wall, pipeMass, npsLabel, nextMotor, type Sch } from './data';
+import { family, pickRating, pipeClass, plateMat, allowable, od, wall, pipeMass, npsLabel, nextMotor, NPS, BODY_CV, type Sch } from './data';
 
 export interface CalcRow { label: string; value: string; unit?: string; note?: string }
 export interface CalcSheet { id: string; subject: string; title: string; ref: string; rows: CalcRow[]; result: string; warn?: string }
@@ -24,6 +24,8 @@ export interface RLine extends Line {
   tag: string; size: number; sch: Sch; clsCode: string; rating: number; mat: string;
   od: number; thk: number; rho: number; hyd: C.Hydraulics; crit: C.Criteria; adequate: boolean;
   dp: number; dt: number; testP: number; reqThk: number; mass: number; fromEq: Equipment; toEq: Equipment;
+  /** Nozzle sizes at each end; smaller than the line at pumps */ ends: { from: number; to: number };
+  /** Control valve body sizes by tag */ body: Record<string, number>;
 }
 export interface Resolved { project: Project; eq: Map<string, REq>; equipment: REq[]; lines: RLine[]; line: Map<string, RLine>; calcs: CalcSheet[] }
 
@@ -55,7 +57,7 @@ function build(p: Project): Resolved {
     e.nozzles = rl.flatMap(l => [l.from, l.to].filter(x => x.eq === e.id).map(x => {
       const nz = noz.find(q => q.port === x.port) ?? noz[0];
       return nz
-        ? { port: x.port, pos: toWorld(nz.pos, e), dir: toWorld(nz.dir, e, true), nps: l.size, line: l.id }
+        ? { port: x.port, pos: toWorld(nz.pos, e), dir: toWorld(nz.dir, e, true), nps: x === l.from ? l.ends.from : l.ends.to, line: l.id }
         : { port: x.port, pos: [e.e, e.n, e.el] as [number, number, number], dir: [0, 0, 0] as [number, number, number], nps: l.size, line: l.id };
     }));
     e.boxes = localBoxes(e.type, e.dims).map(b => boxToWorld(b, e));
@@ -114,7 +116,7 @@ function sizeEquipment(e: Equipment, p: Project, ins: Line[], outs: Line[]): REq
       const vm = vap ? C.soudersBrown(K, rhoL, rhoV) : 0, Dmin = vap ? Math.sqrt(4 * Qv / (Math.PI * vm * 0.8)) : 0;
       d.D = fixed('D') ? v('D') : Math.max(0.6, up(Dmin, 0.1));
       const hl = Ql * v('tret') / 60 / (Math.PI * d.D ** 2 / 4);
-      d.L = fixed('L') ? v('L') : up(Math.max(2.5 * d.D, hl + 0.6 + 0.6 + 0.5 * d.D + 0.4), 0.1); d.h0 = 2;
+      d.L = fixed('L') ? v('L') : up(Math.max(2.5 * d.D, hl + 0.6 + 0.6 + 0.5 * d.D + 0.4), 0.1); d.h0 = v('h0');
       add('Vapour-liquid separator, vertical', 'GPSA Engineering Data Book, Section 7 (Souders-Brown)', [
         row('Vapour flow', vap?.stream.flow ?? 0, 'kg/h'), row('Vapour density', rhoV, 'kg/m3'), row('Liquid density', rhoL, 'kg/m3'),
         row('K, pressure corrected', K, 'm/s'), row('Maximum velocity', vm, 'm/s'), row('Design at 80 %: minimum diameter', Dmin, 'm'),
@@ -130,7 +132,7 @@ function sizeEquipment(e: Equipment, p: Project, ins: Line[], outs: Line[]): REq
       const chk = (x: number) => { const L = fixed('L') ? v('L') : up(3.5 * x, 0.1), K = K0 * (L / 3.05) ** 0.56, vm = vap ? C.soudersBrown(K, rhoL, rhoV) : Infinity; return { L, K, vm, va: Qv / (Math.PI * x * x / 8), hold: Math.PI * x * x / 8 * L / Math.max(Ql, 1e-9) * 60 }; };
       let c = chk(D);
       if (!fixed('D')) while ((c.va > 0.8 * c.vm || c.hold < v('tret')) && D < 6) { D = r2(D + 0.1); c = chk(D); }
-      d.D = D; d.L = c.L; d.h0 = 1.5;
+      d.D = D; d.L = c.L; d.h0 = v('h0');
       add('Separator / drum, horizontal, half full', 'GPSA Engineering Data Book, Section 7; retention time', [
         row('Liquid rate', Ql, 'm3/h'), row('Retention time required', v('tret'), 'min'), row('Retention available at half full', c.hold, 'min'),
         row('Vapour density', rhoV, 'kg/m3'), row('Vapour velocity', c.va, 'm/s'), row('Maximum velocity', Number.isFinite(c.vm) ? c.vm : '-', 'm/s', 'K x (L/3.05)^0.56'),
@@ -142,7 +144,7 @@ function sizeEquipment(e: Equipment, p: Project, ins: Line[], outs: Line[]): REq
       const { rhoV, Qv } = gasRow(), vf = vap ? C.soudersBrown(v('K'), rhoL, rhoV) : 1;
       const Dmin = vap ? Math.sqrt(4 * Qv / (0.9 * Math.PI * vf * v('flood') / 100)) : 1;
       d.D = fixed('D') ? v('D') : Math.max(0.8, up(Dmin, 0.1));
-      d.L = fixed('L') ? v('L') : up(v('trays') * v('spacing') + 1.2 + 3 + 0.6, 0.1); d.h0 = 4; d.trays = v('trays');
+      d.L = fixed('L') ? v('L') : up(v('trays') * v('spacing') + 1.2 + 3 + 0.6, 0.1); d.h0 = v('h0'); d.trays = v('trays');
       add('Column diameter and height', 'Souders-Brown flooding check at the overhead', [
         row('Overhead vapour', vap?.stream.flow ?? 0, 'kg/h'), row('Vapour density', rhoV, 'kg/m3'), row('Liquid density', rhoL, 'kg/m3'),
         row('Flooding velocity', vf, 'm/s'), row('Percent of flood', v('flood'), '%'), row('Net area', 90, '% of total'), row('Minimum diameter', Dmin, 'm'),
@@ -154,7 +156,7 @@ function sizeEquipment(e: Equipment, p: Project, ins: Line[], outs: Line[]): REq
     case 'reactor': {
       const V = Ql * v('tau') / 60 / (v('fill') / 100);
       d.D = fixed('D') ? v('D') : Math.max(0.6, up((4 * V / (Math.PI * 1.3)) ** (1 / 3), 0.1));
-      d.L = fixed('L') ? v('L') : up(V / (Math.PI * d.D ** 2 / 4), 0.1); d.h0 = 2.2;
+      d.L = fixed('L') ? v('L') : up(V / (Math.PI * d.D ** 2 / 4), 0.1); d.h0 = v('h0');
       const work = Math.PI * d.D ** 2 / 4 * d.L * v('fill') / 100;
       out.absorbed = v('agit') * work; out.motor = out.absorbed ? nextMotor(out.absorbed * 1.2) : 0;
       const jin = ins.find(l => l.to.port === 'jin'), jout = outs.find(l => l.from.port === 'jout');
@@ -307,11 +309,18 @@ function sizeLineItem(l: Line, p: Project, eq: Map<string, REq>): RLine {
   const sc = C.pickSchedule(dp, dt, nps, cls.pipe, cls.ca);
   const hyd = C.hydraulics(l.stream.flow, rho, l.stream.mu, od(nps) - 2 * wall(nps, sc.sch));
   const ins = l.insulation === 'N' ? '' : `-${l.insulation}`;
-  return {
+  const out: RLine = {
     ...l, size: nps, sch: sc.sch, reqThk: sc.req, clsCode: cls.code, rating, mat: cls.pipe, od: od(nps), thk: wall(nps, sc.sch), rho, hyd, crit,
     adequate: s0.adequate && sc.adequate, dp, dt, testP: r2(1.5 * dp * Math.min(6.5, allowable(cls.pipe, 38) / allowable(cls.pipe, dt))),
-    mass: pipeMass(nps, sc.sch), fromEq: a, toEq: b, tag: `${npsLabel(nps)}"-${l.fluid}-${p.area + l.no}-${cls.code}${ins}`,
+    mass: pipeMass(nps, sc.sch), fromEq: a, toEq: b, tag: `${npsLabel(nps)}"-${l.fluid}-${p.area + l.no}-${cls.code}${ins}`, ends: { from: nps, to: nps }, body: {},
   };
+  // Pump nozzles and control valve bodies are often smaller than the line: up to two sizes, never below NPS 1
+  const least = NPS[Math.max(NPS.indexOf(1), NPS.indexOf(nps) - 2)], sizes = NPS.filter(n => n >= least && n <= nps), q = l.stream.flow * 1.1 / rho / 3600;
+  const noz = (v: number) => sizes.find(n => q / (Math.PI / 4 * ((od(n) - 2 * wall(n, '40')) / 1000) ** 2) <= v) ?? nps;
+  if (b.type === 'pump') out.ends.to = noz(2.5); if (a.type === 'pump') out.ends.from = noz(4.5);
+  for (const c of cvSizing(out)) out.body[c.tag] = BODY_CV.find(([n, cv]) => n >= least && cv >= c.cv / 0.7)?.[0] ?? nps;
+  for (const k of Object.keys(out.body)) out.body[k] = Math.min(out.body[k], nps);
+  return out;
 }
 const lineFamily = (l: Line, a: Equipment, b: Equipment) => {
   if (/^(CW|HO|LS|LC|FG)/.test(l.fluid)) return 'CS' as const;

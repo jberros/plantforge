@@ -7,11 +7,12 @@ import { PfdEditor } from './PfdEditor';
 import { Basis, Checks, Documents, IsoView, LayoutView, Overview, Register, Streams } from './Views';
 import { PidEditor } from './PidEditor';
 import { ReliefView } from './Relief';
+import { FireView } from './Fire';
 import type { Sel } from './Inspector';
 import { saveFile } from './save';
 const Model3D = lazy(() => import('./Model3D').then(m => ({ default: m.Model3D })));
 
-const TABS = [['overview', 'Overview'], ['basis', 'Design basis'], ['pfd', 'PFD'], ['streams', 'Streams'], ['pid', 'P&ID'], ['relief', 'Relief'], ['layout', 'Plot plan'], ['model', '3D model'], ['iso', 'Isometrics'], ['docs', 'Documents'], ['checks', 'Checks'], ['register', 'Register']] as const;
+const TABS = [['overview', 'Overview'], ['basis', 'Design basis'], ['pfd', 'PFD'], ['streams', 'Streams'], ['pid', 'P&ID'], ['relief', 'Relief'], ['fire', 'Fire'], ['layout', 'Plot plan'], ['model', '3D model'], ['iso', 'Isometrics'], ['docs', 'Documents'], ['checks', 'Checks'], ['register', 'Register']] as const;
 export type Tab = (typeof TABS)[number][0];
 export type Go = (t: Tab, sel?: Sel, doc?: string) => void;
 const fromHash = (): Tab => (TABS.find(t => t[0] === location.hash.slice(1))?.[0] ?? 'pfd');
@@ -30,7 +31,7 @@ export function App() {
       {menu && <><div className="shade" onClick={() => setMenu(false)} /><div className="menu"><button onClick={issue}>Download all {p.phase} documents</button><button onClick={() => { saveFile(`${p.number}-project.json`, JSON.stringify(p, null, 1), 'application/json'); setMenu(false); }}>Save project file</button><button onClick={() => file.current!.click()}>Open project file</button><h3>Start from a sample</h3>{TEMPLATES.map(t => <button key={t.id} onClick={() => { commit(t.make()); setSel(null); setMenu(false); go('pfd'); toast('Project replaced. Undo brings the last one back.'); }}>{t.name}<span>{t.id === 'new' ? '' : t.industry}</span></button>)}<p>{saved ? 'Changes are kept in this browser. Save a project file to back them up.' : 'This browser is not storing changes. Save a project file before you leave.'}</p></div></>}
       <input ref={file} type="file" accept=".json,application/json" hidden onChange={e => { open(e.target.files?.[0]); e.target.value = ''; }} /></header>
     <nav className="tabs" ref={nav} aria-label="Sections">{TABS.map(([k, n]) => <a key={k} href={`#${k}`} aria-current={tab === k ? 'page' : undefined} onClick={e => { e.preventDefault(); go(k); }}>{n}</a>)}</nav>
-    <main key={tab}><Guard key={`${tab}${p.id}`}>{tab === 'overview' ? <Overview p={p} go={go} /> : tab === 'basis' ? <Basis p={p} /> : tab === 'pfd' ? <PfdEditor p={p} sel={sel} onSelect={setSel} /> : tab === 'streams' ? <Streams p={p} go={go} /> : tab === 'pid' ? <PidEditor p={p} go={go} /> : tab === 'relief' ? <ReliefView p={p} /> : tab === 'layout' ? <LayoutView p={p} go={go} /> : tab === 'model' ? <Suspense fallback={<p className="empty">Loading the 3D view</p>}><Model3D p={p} sel={sel} onSelect={setSel} /></Suspense> : tab === 'iso' ? <IsoView p={p} go={go} /> : tab === 'docs' ? <Documents p={p} open={doc} setOpen={setDoc} /> : tab === 'checks' ? <Checks p={p} /> : <Register p={p} go={go} />}</Guard></main>
+    <main key={tab}><Guard key={`${tab}${p.id}`}>{tab === 'overview' ? <Overview p={p} go={go} /> : tab === 'basis' ? <Basis p={p} /> : tab === 'pfd' ? <PfdEditor p={p} sel={sel} onSelect={setSel} /> : tab === 'streams' ? <Streams p={p} go={go} /> : tab === 'pid' ? <PidEditor p={p} go={go} /> : tab === 'relief' ? <ReliefView p={p} /> : tab === 'fire' ? <FireView p={p} go={go} /> : tab === 'layout' ? <LayoutView p={p} go={go} /> : tab === 'model' ? <Suspense fallback={<p className="empty">Loading the 3D view</p>}><Model3D p={p} sel={sel} onSelect={setSel} /></Suspense> : tab === 'iso' ? <IsoView p={p} go={go} /> : tab === 'docs' ? <Documents p={p} open={doc} setOpen={setDoc} /> : tab === 'checks' ? <Checks p={p} /> : <Register p={p} go={go} />}</Guard></main>
     {pack && <div className="packing" role="status"><b>Building the package</b><span>{pack}</span></div>}
     <div className="toasts" role="status">{toasts.map(t => <p key={t.id} className={t.bad ? 'bad' : ''}>{t.text}</p>)}</div>
   </div>;
