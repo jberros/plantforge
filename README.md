@@ -25,8 +25,10 @@ The app has no server. Projects are kept in the browser and can be saved as a JS
 1. Open **Project** and pick a sample: wellstream separation, benzene / toluene splitter, or sodium acetate reaction.
 2. On **PFD**, select an item to edit it. Use **Add equipment** and **Connect** to extend the unit.
 3. Set flows and conditions on **Streams**, or import a CSV from your simulator.
-4. Look at **Checks** for mass balance, sizing, rating, layout and clash problems.
-5. Use **Project > Download all documents** to get the full package for the phase as one zip.
+4. On **P&ID**, tap a valve or instrument to edit it, drag it to move it, or add one from the list.
+5. On **Relief**, review the cases for each valve, exclude one with a reason, or add a load from another study.
+6. Look at **Checks** for mass balance, sizing, rating, relief, layout and clash problems.
+7. Use **Project > Download all documents** to get the full package for the phase as one zip.
 
 ## What it issues
 
@@ -46,7 +48,7 @@ Download the current table from **Streams** for the layout. Required columns are
 ## Code map
 
 ```
-src/core      model, sizing, P&ID rules, pipe routing, checks (no interface code)
+src/core      model, sizing, P&ID rules, relief, pipe routing, checks (no interface code)
 src/drawings  PFD, P&ID, plot plan, isometric, single-line; SVG and DXF output
 src/docs      lists, datasheets, specifications, requisitions, register
 src/export    PDF, Word, Excel and package writers

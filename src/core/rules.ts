@@ -3,6 +3,8 @@
 import type { Equipment, Instrument, ItemKind, Line, LineItem, Project } from './types';
 import { fluid } from './data';
 import { isVessel } from './catalog';
+import { resolve } from './resolve';
+import { exchangerNeeds } from './relief';
 
 export function applyRules(p: Project): Project {
   const lines: Line[] = p.lines.map(l => ({ ...l, items: l.items.filter(i => !i.auto) }));
@@ -107,6 +109,7 @@ export function applyRules(p: Project): Project {
       add('BZA', nextLoop(), 'sis', onEq(e), `${e.tag} flame failure`);
     }
     if (e.type === 'compressor') {
+      if (outs(e.id).length) add('PSV', nextLoop(), 'local', onEq(e), `${e.tag} discharge overpressure protection`);
       for (const l of ins(e.id)) { item(l, 'sdv', 'to'); item(l, 'strainer', 'to'); }
       for (const l of outs(e.id)) { item(l, 'check', 'from'); item(l, 'sdv', 'from'); }
       const s = trip('PZT', `${e.tag} suction pressure, safety`); add('PZALL', s, 'sis', onEq(e), `${e.tag} low-low suction pressure`);
@@ -119,7 +122,7 @@ export function applyRules(p: Project): Project {
       for (const l of outs(e.id)) item(l, 'gate', 'from');
       const t = nextLoop(); add('LT', t, 'field', onEq(e), `${e.tag} level`); add('LI', t, 'dcs', onEq(e), `${e.tag} level`);
       const z = trip('LZT', `${e.tag} level, safety`); add('LZAHH', z, 'sis', onEq(e), `${e.tag} high-high level`); add('LZALL', z, 'sis', onEq(e), `${e.tag} low-low level`);
-      add('PVRV', nextLoop(), 'local', onEq(e), `${e.tag} pressure / vacuum relief`);
+      add('PVRV', nextLoop(), 'local', onEq(e), `${e.tag} pressure / vacuum relief`); add('ERV', nextLoop(), 'local', onEq(e), `${e.tag} emergency venting`);
     }
     if (e.type === 'filter') {
       for (const l of ins(e.id)) item(l, 'gate', 'to');
@@ -127,7 +130,9 @@ export function applyRules(p: Project): Project {
       const t = nextLoop(); add('PDT', t, 'field', onEq(e), `${e.tag} differential pressure`); add('PDI', t, 'dcs', onEq(e), `${e.tag} differential pressure`);
     }
   }
-  return { ...p, lines, instruments: inst };
+  const q = { ...p, lines, instruments: inst };
+  for (const n of exchangerNeeds(resolve(q))) add(n.fn, nextLoop(), 'local', onLine(n.line), `${n.hx.tag} ${n.side === 'sh' ? 'shell' : 'tube'} side, ${n.why}`);
+  return { ...q, instruments: [...inst] };
 }
 
 export interface Trip { cause: Instrument; effects: string[] }

@@ -103,6 +103,42 @@ export function psvVapour(W: number, T: number, Z: number, M: number, k: number,
   const C = 0.03948 * Math.sqrt(k * (2 / (k + 1)) ** ((k + 1) / (k - 1)));
   return W / (C * Kd * P1 * Kb * Kc) * Math.sqrt(T * Z / M);
 }
+/** API 520 vapour area, critical or subcritical by back pressure P2. kPa(a) -> mm2 */
+export function reliefVapour(W: number, T: number, Z: number, M: number, k: number, P1: number, P2: number) {
+  const rc = (2 / (k + 1)) ** (k / (k - 1)), r = P2 / P1;
+  if (r <= rc) return { area: psvVapour(W, T, Z, M, k, P1), critical: true };
+  const F2 = Math.sqrt(k / (k - 1) * r ** (2 / k) * (1 - r ** ((k - 1) / k)) / (1 - r));
+  return { area: 17.9 * W / (F2 * 0.975) * Math.sqrt(T * Z / (M * P1 * (P1 - P2))), critical: false };
+}
+/** API 520 liquid area with capacity certification. Q L/min, P kPa, mu cP -> mm2 */
+export function reliefLiquid(Q: number, G: number, mu: number, P1: number, P2: number, Kd = 0.65, Kw = 1) {
+  let A = 11.78 * Q / (Kd * Kw) * Math.sqrt(G / (P1 - P2)), Kv = 1; const A0 = A;
+  for (let i = 0; i < 20; i++) { const Re = 18800 * Q * G / (mu * Math.sqrt(A)); Kv = 1 / (0.9935 + 2.878 / Math.sqrt(Re) + 342.75 / Re ** 1.5); Kv = Math.min(1, Kv); A = A0 / Kv; }
+  return { area: A, Kv };
+}
+/** Homogeneous two-phase mass flux by the omega method (API 520-I Annex C). P in bar(a), v in m3/kg -> kg/s.m2 */
+export function omegaFlux(P1: number, P2: number, v1: number, v9: number) {
+  const w = 9 * (v9 / v1 - 1), P = P1 * 1e5;
+  const nc = (1 + (1.0446 - 0.0093431 * Math.sqrt(w)) * w ** -0.56261) ** (-0.70356 + 0.014685 * Math.log(w));
+  if (P2 / P1 <= nc) return { G: nc * Math.sqrt(P / (v1 * w)), w, nc, critical: true };
+  const n = P2 / P1; return { G: Math.sqrt(-2 * (w * Math.log(n) + (w - 1) * (1 - n))) * Math.sqrt(P / v1) / (w * (1 / n - 1) + 1), w, nc, critical: false };
+}
+export const reliefTwoPhase = (W: number, P1: number, P2: number, v1: number, v9: number, Kd = 0.85) => { const f = omegaFlux(P1, P2, v1, v9); return { area: 277.8 * W / (Kd * f.G), ...f }; };
+/** Mass flux of an ideal gas through a nozzle. P bar(a), T K -> kg/s.m2 */
+export function gasFlux(P1: number, P2: number, T: number, M: number, Z: number, k: number) {
+  const n = Math.max(P2 / P1, (2 / (k + 1)) ** (k / (k - 1))), rho = P1 * 100 * M / (Z * R * T);
+  return Math.sqrt(2 * k / (k - 1) * P1 * 1e5 * rho * (n ** (2 / k) - n ** ((k + 1) / k)));
+}
+/** API 2000 normal venting (7th edition), Nm3/h of air. V m3, flows m3/h */
+export const outBreathing = (V: number, fill: number, volatile: boolean, Y = 0.32) => fill * (volatile ? 2 : 1) + Y * V ** 0.9;
+export const inBreathing = (V: number, empty: number, Cf = 6.5) => empty + Cf * V ** 0.7;
+/** API 2000 fire heat input to an atmospheric tank, W */
+export const tankFireHeat = (A: number, pGauge: number) => A < 18.6 ? 63150 * A : A < 93 ? 224200 * A ** 0.566 : A < 260 ? 630400 * A ** 0.338 : pGauge > 0.07 ? 43200 * A ** 0.82 : 4129700;
+/** API 2000 emergency venting, Nm3/h of air. L in J/kg */
+export const emergencyVent = (Q: number, L: number, T: number, M: number, F = 1) => 906.6 * Q * F / L * Math.sqrt(T / M);
+/** Boiling temperature at P2 from T1 at P1 (Clausius-Clapeyron). T in K, L in kJ/kg */
+export const boilShift = (T1: number, P1: number, P2: number, M: number, L: number) => 1 / (1 / T1 - R * Math.log(P2 / P1) / (M * L));
+
 export const orifice = (a: number) => ORIFICES.find(o => o[1] >= a);
 
 /** Liquid valve Cv, non-choked. q m3/h, dp bar */

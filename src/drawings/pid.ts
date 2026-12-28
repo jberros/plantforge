@@ -1,12 +1,13 @@
 /** One P&ID sheet per equipment item, with its lines, valves, instruments and control signals. */
 import type { Instrument, Line, LineItem, Project } from '../core/types';
 import { isNode } from '../core/types';
-import { CATALOG, port, isVessel } from '../core/catalog';
+import { CATALOG, port } from '../core/catalog';
 import { resolve, type REq, type RLine } from '../core/resolve';
 import { fluid } from '../core/data';
 import { sig } from '../core/calc';
 import { trips } from '../core/rules';
-import { Pen, frame, wrap, textW, type Sheet } from './ir';
+import { relief } from '../core/relief';
+import { Pen, frame, wrap, textW, type Hit, type Sheet } from './ir';
 import { drawEquipment, drawItem, bubble, psvSymbol } from './symbols';
 import { titleBlock, docNumber, pidKey } from '../docs/register';
 
@@ -14,7 +15,7 @@ const SCALE: Partial<Record<string, number>> = { column: 1.15, vessel_h: 1.6, ve
 export const pidItems = (p: Project) => p.equipment.filter(e => !isNode(e.type));
 
 type Slot = { item?: LineItem; insts: Instrument[] };
-interface Lane { line: RLine; side: 'L' | 'R'; y: number; px: number; py: number; dir: string; incoming: boolean; slots: Slot[]; end: string[]; branches: Lane[] }
+interface Lane { line: RLine; side: 'L' | 'R'; y: number; px: number; py: number; dir: string; incoming: boolean; slots: Slot[]; end: string[]; link?: string; both: boolean; branches: Lane[] }
 
 /** Equipment sheet that shows a tee and its branches */
 export function teeOwner(p: Project, tee: string): string | undefined {
@@ -25,24 +26,30 @@ export function teeOwner(p: Project, tee: string): string | undefined {
 export function pid(p: Project, id: string): Sheet {
   const r = resolve(p), e = r.eq.get(id)!, cat = CATALOG[e.type], k = SCALE[e.type] ?? 1.5;
   const W = 594, H = 420, cx = 268, cy = e.type === 'column' ? 194 : 178, hw = cat.w * k / 2, hh = cat.h * k / 2;
-  const pen = new Pen(), tb = titleBlock(p, pidKey(e.tag), `Piping and instrumentation diagram, ${e.fullTag} ${e.service}`);
+  const hits: Hit[] = [], pen = new Pen(), tb = titleBlock(p, pidKey(e.tag), `Piping and instrumentation diagram, ${e.fullTag} ${e.service}`);
   frame(pen, W, H, tb);
   const others = (l: Line, inc: boolean) => r.eq.get(inc ? l.from.eq : l.to.eq)!;
   const connector = (o: REq): string[] => isNode(o.type) && o.type !== 'tee' ? ['BATTERY LIMIT', o.service] : o.type === 'tee' ? [`${o.tag} ${o.service}`, docNumber(p, pidKey(r.eq.get(teeOwner(p, o.id) ?? '')?.tag ?? ''))] : [`${o.fullTag} ${o.service}`, docNumber(p, pidKey(o.tag))];
+  const linkOf = (o: REq) => o.type === 'tee' ? teeOwner(p, o.id) : isNode(o.type) ? undefined : o.id;
   const slotsFor = (l: RLine, inc: boolean, showBoth: boolean): Slot[] => {
     const its = l.items.filter(i => showBoth || (inc ? i.side === 'to' : i.side === 'from'));
     const order = [...its.filter(i => i.side === 'from'), ...its.filter(i => i.side === 'to')];
     const li = p.instruments.filter(i => i.on.kind === 'line' && i.on.id === l.id), used = new Set<string>();
     const slots: Slot[] = order.map(i => { const m = i.kind === 'fe' ? li.filter(q => q.loop === i.loop) : []; m.forEach(q => used.add(q.id)); return { item: i, insts: m }; });
-    if (showBoth || !inc) { const loops = [...new Set(li.filter(q => !used.has(q.id) && !l.items.some(i => i.kind === 'fe' && i.loop === q.loop)).map(q => q.loop))]; for (const lp of loops) slots.splice(e.type === 'pump' ? Math.min(1, slots.length) : 0, 0, { insts: li.filter(q => q.loop === lp) }); }
+    // Instruments with a chosen position sit there; the rest go to the start of the line
+    for (const lp of new Set(li.filter(q => q.at && !used.has(q.id)).map(q => q.loop))) {
+      const g = li.filter(q => q.loop === lp && !used.has(q.id)), at = g.find(q => q.at)!.at!; if (!showBoth && at.side !== (inc ? 'to' : 'from')) { g.forEach(q => used.add(q.id)); continue; }
+      let i = at.before ? slots.findIndex(s => s.item?.id === at.before) : -1; if (i < 0) { i = slots.findLastIndex(s => s.item?.side === at.side) + 1 || (at.side === 'from' ? 0 : slots.length); } slots.splice(i, 0, { insts: g }); g.forEach(q => used.add(q.id));
+    }
+    if (showBoth || !inc) { const loops = [...new Set(li.filter(q => !used.has(q.id) && !l.items.some(i => i.kind === 'fe' && i.loop === q.loop)).map(q => q.loop))]; for (const lp of loops) slots.splice(e.type === 'pump' ? Math.min(1, slots.length) : 0, 0, { insts: li.filter(q => q.loop === lp && !used.has(q.id)) }); }
     return slots;
   };
   const mk = (l: RLine, inc: boolean): Lane => {
     const pt = port(e.type, inc ? l.to.port : l.from.port), o = others(l, inc), side = pt.dir === 'L' ? 'L' : pt.dir === 'R' ? 'R' : inc ? 'L' : 'R';
     const owned = o.type === 'tee' && teeOwner(p, o.id) === e.id;
-    const lane: Lane = { line: l, side, y: 0, px: cx + pt.x * k, py: cy + pt.y * k, dir: pt.dir, incoming: inc, slots: slotsFor(l, inc, (isNode(o.type) && o.type !== 'tee') || owned), end: connector(o), branches: [] };
+    const lane: Lane = { line: l, side, y: 0, px: cx + pt.x * k, py: cy + pt.y * k, dir: pt.dir, incoming: inc, slots: slotsFor(l, inc, (isNode(o.type) && o.type !== 'tee') || owned), both: (isNode(o.type) && o.type !== 'tee') || owned, end: connector(o), link: linkOf(o), branches: [] };
     if (owned) lane.branches = r.lines.filter(x => x.id !== l.id && (inc ? x.to.eq : x.from.eq) === o.id).map(x => {
-      const far = r.eq.get(inc ? x.from.eq : x.to.eq)!; return { ...lane, line: x, slots: slotsFor(x, inc, isNode(far.type) && far.type !== 'tee'), end: connector(far), branches: [] };
+      const far = r.eq.get(inc ? x.from.eq : x.to.eq)!; return { ...lane, line: x, slots: slotsFor(x, inc, isNode(far.type) && far.type !== 'tee'), both: isNode(far.type) && far.type !== 'tee', end: connector(far), link: linkOf(far), branches: [] };
     });
     return lane;
   };
@@ -60,6 +67,11 @@ export function pid(p: Project, id: string): Sheet {
   }
   const cvAt = new Map<string, { x: number; y: number; flip: boolean; lane: Lane; item: LineItem }>();
   const xL = 14, xR = W - 14, CW = 50, eqL = cx - hw, eqR = cx + hw;
+  /** Free places on a lane. `seq` runs outward from the equipment, so incoming lines are in reverse flow order. */
+  const gaps = (l: Lane, seq: Slot[], at: (k: number) => number, y: number) => {
+    const end = l.incoming ? 'to' as const : l.both && !seq.some(q => q.item?.side === 'from') ? 'to' as const : 'from' as const;
+    for (let k = 0; k <= seq.length; k++) { const next = l.incoming ? seq.slice(0, k).reverse().find(q => q.item)?.item : seq.slice(k).find(q => q.item)?.item, last = l.incoming ? undefined : [...seq].reverse().find(q => q.item)?.item; hits.push({ k: 'gap', line: l.line.id, before: next?.id, side: next?.side ?? last?.side ?? end, x: at(k), y, r: 6 }); }
+  };
   const drawLane = (l: Lane, x0: number, y: number, x1: number) => {
     // x0 = equipment end, x1 = connector end; both sides share the same geometry mirrored
     const ly = fluid(l.line.fluid).utility ? 'UTILITY' : 'PROCESS', s = x1 > x0 ? 1 : -1, slots = l.incoming === (s < 0) ? (s < 0 ? l.slots : l.slots) : [...l.slots].reverse();
@@ -68,6 +80,7 @@ export function pid(p: Project, id: string): Sheet {
     const out = l.incoming ? -1 : 1; // pointed end follows flow
     if (out > 0) { box[1][0] -= s * 5; box[2][0] -= s * 5; box.splice(2, 0, [x1, y]); } else { box.push([cEnd - s * 0, y]); box[0][0] += s * 5; box[3][0] += s * 5; }
     pen.poly(out > 0 ? box : [[cEnd, y], [cEnd + s * 5, y - 5], [x1, y - 5], [x1, y + 5], [cEnd + s * 5, y + 5]], 'EQUIP', { closed: true, w: 0.3, fill: '#ffffff' });
+    if (l.link) hits.push({ k: 'link', id: l.link, x: (cEnd + x1) / 2, y, r: CW / 2 });
     const mx = (cEnd + x1) / 2 + s * (out > 0 ? -1.5 : 1.5), wmax = CW - 8;
     l.end.forEach((t, i) => { const h = Math.min(2.1, wmax / Math.max(1, t.length) / 0.56); pen.text(mx, y + (i ? 3.4 : -0.9), t, h, 'c'); });
     const tag = l.line.tag, tw = textW(tag, 2.4) * 0.95, tx = cEnd - s * (4 + tw / 2);
@@ -75,14 +88,18 @@ export function pid(p: Project, id: string): Sheet {
     pen.arrow(l.incoming ? cEnd - s * (tw + 9) : cEnd, y, l.incoming ? -s : s, 0, 3, ly);
     // slots run in flow direction: nearest the equipment first for outgoing, last for incoming
     const seq = l.incoming ? [...slots].reverse() : slots, from = x0 + s * 12, to = cEnd - s * (tw + 14), pitch = Math.min(15, Math.abs(to - from) / Math.max(1, seq.length));
+    gaps(l, seq, k => from + s * k * pitch, y);
     seq.forEach((sl, i) => {
       const x = from + s * (i + 0.5) * pitch;
       if (sl.item) {
         const it = sl.item, rev = (l.incoming ? -s : s) < 0;
+        hits.push({ k: 'item', id: it.id, line: l.line.id, tag: it.tag, x, y, r: 6 });
         if (it.kind === 'cv') cvAt.set(it.tag, { x, y, flip: false, lane: l, item: it });
         else { drawItem(pen, it, x, y, { rev, k: 0.9 }); pen.text(x, y + (it.kind === 'strainer' ? 7.6 : 5.4), it.tag, 1.6, 'c', { bg: true }); if (it.fail && it.kind === 'sdv') pen.text(x, y + 7.6, it.fail, 1.6, 'c'); }
       }
       sl.insts.forEach((q, j) => {
+        hits.push({ k: 'inst', id: q.id, tag: `${q.fn}-${q.loop}`, x: x + (q.fn === 'PSV' || q.fn === 'TSV' ? 0 : s * j * 12.5), y: y - 14, r: 6 });
+        if (q.fn === 'PSV' || q.fn === 'TSV') { pen.line(x, y, x, y - 8, 'INSTR'); psvSymbol(pen, x, y - 12); pen.text(x + 5, y - 14, `${q.fn}-${q.loop}`, 2, 'l', { bg: true }); return; }
         const by = y - 14 - (j ? 0 : 0), bx = x + s * j * 12.5;
         if (!j) pen.line(x, y - (sl.item ? 2.7 : 0), x, by + 5.2, 'INSTR'); else pen.line(bx - s * 7.3, by, bx - s * 5.2, by, 'SIGNAL', { dash: true });
         bubble(pen, bx, by, q.fn, q.loop, q.loc); if (q.acts) ctrl.push({ x: bx, y: by, i: q, from: 'line', s });
@@ -101,28 +118,30 @@ export function pid(p: Project, id: string): Sheet {
     flat.push(l);
     if (l.branches.length) {
       const xt = start + s * (14 + l.slots.length * 15);
-      l.slots.forEach((sl, i) => { const x = start + s * (12 + (i + 0.5) * 15); if (!sl.item) { sl.insts.forEach(q => { pen.line(x, l.y, x, l.y - 8.8, 'INSTR'); bubble(pen, x, l.y - 14, q.fn, q.loop, q.loc); }); return; } drawItem(pen, sl.item, x, l.y, { k: 0.9, rev: (l.incoming ? -s : s) < 0 }); pen.text(x, l.y + 5.4, sl.item.tag, 1.6, 'c', { bg: true }); });
+      { const seq = l.incoming ? [...l.slots].reverse() : l.slots; gaps(l, seq, k => start + s * (12 + k * 15), l.y); }
+      (l.incoming ? [...l.slots].reverse() : l.slots).forEach((sl, i) => { const x = start + s * (12 + (i + 0.5) * 15); sl.insts.forEach(q => hits.push({ k: 'inst', id: q.id, tag: `${q.fn}-${q.loop}`, x, y: l.y - 14, r: 6 })); if (sl.item) hits.push({ k: 'item', id: sl.item.id, line: l.line.id, tag: sl.item.tag, x, y: l.y, r: 6 }); if (!sl.item) { sl.insts.forEach(q => { pen.line(x, l.y, x, l.y - 8.8, 'INSTR'); bubble(pen, x, l.y - 14, q.fn, q.loop, q.loc); }); return; } drawItem(pen, sl.item, x, l.y, { k: 0.9, rev: (l.incoming ? -s : s) < 0 }); pen.text(x, l.y + 5.4, sl.item.tag, 1.6, 'c', { bg: true }); });
       pen.text(start + s * 14, l.y - 3.4 - (l.slots.some(q => q.insts.length) ? 18 : 6), l.line.tag, 2.4, s > 0 ? 'l' : 'r', { bg: true });
       pen.line(start, l.y, xt, l.y, ly).circle(xt, l.y, 1.1, 'PROCESS', { fill: '#1b4f9c' });
       l.branches.forEach((b, i) => { b.y = l.y + i * GAP; if (i) pen.line(xt, l.y, xt, b.y, ly); drawLane(b, xt, b.y, x1); flat.push(b); });
     } else drawLane(l, start, l.y, x1);
   }
-  drawEquipment(pen.at(cx, cy, k), e.type);
+  drawEquipment(pen.at(cx, cy, k), e.type); hits.push({ k: 'eq', id, x: cx, y: cy, r: Math.min(hw, hh) });
 
   // Instruments on the equipment, grouped by loop
   const groups = [...new Map(p.instruments.filter(i => i.on.kind === 'eq' && i.on.id === id).map(i => [i.loop, 0])).keys()].map(lp => p.instruments.filter(i => i.loop === lp && i.on.kind === 'eq' && i.on.id === id));
+  const casing = (x: number) => 5 * k + (hh - 5 * k) * Math.min(1, Math.max(0, (x - cx + hw) / (2 * hw)));
   const level = (g: Instrument[]) => /^L/.test(g[0].fn);
   const draw = (g: Instrument[], x: number, y: number, dx: number, dy: number, side: 'L' | 'R' | 'U' | 'D') => g.forEach((q, j) => {
-    const bx = x + dx * j * 13, by = y + dy * j * 13;
+    const bx = x + dx * j * 13, by = y + dy * j * 13; hits.push({ k: 'inst', id: q.id, tag: `${q.fn}-${q.loop}`, x: bx, y: by, r: 6 });
     if (q.fn === 'PSV') { psvSymbol(pen, bx, by); pen.text(bx + 6, by - 2, `${q.fn}-${q.loop}`, 2, 'l'); return; }
     if (j) pen.line(bx - dx * 7.8, by - dy * 7.8, bx - dx * 5.2, by - dy * 5.2, 'SIGNAL', { dash: true });
     bubble(pen, bx, by, q.fn, q.loop, q.loc); if (q.acts) ctrl.push({ x: bx, y: by, i: q, from: side, s: dx || 1 });
   });
   if (e.type === 'vessel_h' || e.type === 'compressor' || e.type === 'aircooler' || e.type === 'hx' || e.type === 'pump') {
-    const bottom = e.type === 'vessel_h' ? groups.filter(level) : groups, top = e.type === 'vessel_h' ? groups.filter(g => !level(g)) : [];
+    const bottom = e.type === 'vessel_h' ? groups.filter(level) : groups.filter(g => g[0].fn !== 'PSV'), top = e.type === 'vessel_h' ? groups.filter(g => !level(g)) : groups.filter(g => g[0].fn === 'PSV');
     const bx0 = e.type === 'vessel_h' ? cx - hw + 2.5 : cx - (bottom.length - 1) * 8, wp = e.type === 'vessel_h' && lanes.some(l => l.dir === 'D' && l.px < cx) ? 12.2 : 16;
-    bottom.forEach((g, i) => { const x = bx0 + i * wp, yb = cy + hh + (e.type === 'compressor' ? 26 : 14); pen.line(x, e.type === 'compressor' ? cy + hh * 0.7 : e.type === 'vessel_h' ? cy + hh * Math.sqrt(Math.max(0, 1 - Math.max(0, (cx - hw + 10.4 - x) / 10.4) ** 2)) : cy + hh * 0.96, x, yb - 5.2, 'INSTR'); draw(g, x, yb, 0, 1, 'D'); });
-    top.forEach((g, i) => { const x = cx - 24 + i * 17, yb = cy - hh - 15; pen.line(x, cy - hh, x, g[0].fn === 'PSV' ? yb + 4 : yb + 5.2, 'INSTR'); draw(g, x, yb, 0, -1, 'U'); });
+    bottom.forEach((g, i) => { const x = bx0 + i * wp, yb = cy + hh + (e.type === 'compressor' ? 26 : 14); pen.line(x, e.type === 'compressor' ? cy + casing(x) : e.type === 'vessel_h' ? cy + hh * Math.sqrt(Math.max(0, 1 - Math.max(0, (cx - hw + 10.4 - x) / 10.4) ** 2)) : cy + hh * 0.96, x, yb - 5.2, 'INSTR'); draw(g, x, yb, 0, 1, 'D'); });
+    top.forEach((g, i) => { const x = e.type === 'compressor' ? cx + hw - 10 : cx - 24 + i * 17, yb = cy - hh - 15; pen.line(x, e.type === 'compressor' ? cy - casing(x) : cy - hh, x, g[0].fn === 'PSV' ? yb + 4 : yb + 5.2, 'INSTR'); draw(g, x, yb, 0, -1, 'U'); });
   } else {
     const taken: Record<'L' | 'R', [number, number][]> = { L: [], R: [] };
     for (const l of flat) { taken[l.side].push([l.y - 28, l.y + 13]); if (Math.abs(l.y - l.py) > 0.5 && (l.dir === 'L' || l.dir === 'R')) taken[l.side].push([Math.min(l.y, l.py) - 7, Math.max(l.y, l.py) + 7]); }
@@ -130,8 +149,8 @@ export function pid(p: Project, id: string): Sheet {
     const free = { L: slots('L'), R: slots('R') };
     const sorted = [...groups].sort((a, b) => rank(a) - rank(b));
     for (const g of sorted) {
-      if (g[0].fn === 'PSV' && e.type !== 'reactor') { const x = cx - hw * (e.type === 'filter' ? 0 : 0.55), yt = cy - hh + (e.type === 'filter' ? 0 : hw * 0.09); pen.line(x, yt, x, cy - hh - 8, 'INSTR'); psvSymbol(pen, x, cy - hh - 12); pen.text(x - 4, cy - hh - 13, `PSV-${g[0].loop}`, 2, 'r'); continue; }
-      const pref: 'L' | 'R' = level(g) || g[0].fn === 'PVRV' ? 'R' : 'L'; let s = pref;
+      if (g[0].fn === 'PSV' && e.type !== 'reactor') { const x = cx - hw * (e.type === 'filter' ? 0 : 0.55); hits.push({ k: 'inst', id: g[0].id, tag: `PSV-${g[0].loop}`, x, y: cy - hh - 12, r: 6 }); const yt = cy - hh + (e.type === 'filter' ? 0 : hw * 0.09); pen.line(x, yt, x, cy - hh - 8, 'INSTR'); psvSymbol(pen, x, cy - hh - 12); pen.text(x - 4, cy - hh - 13, `PSV-${g[0].loop}`, 2, 'r'); continue; }
+      const pref: 'L' | 'R' = level(g) || g[0].fn === 'PVRV' || g[0].fn === 'ERV' ? 'R' : 'L'; let s = pref;
       const inside = (q: 'L' | 'R') => free[q].filter(y => y < cy + hh - 2).length; if (!inside(s) && inside(s === 'L' ? 'R' : 'L')) s = s === 'L' ? 'R' : 'L';
       const y = (level(g) && inside(s) ? free[s].splice(inside(s) - 1, 1)[0] : free[s].shift()) ?? cy + hh + 80, sg = s === 'R' ? 1 : -1, ex = cx + sg * (e.type === 'reactor' && y < cy - 10 * k ? hw - 4 * k : hw), x = ex + sg * 14, ty = Math.min(y, cy + hh - 6);
       pen.poly(ty === y ? [[ex, y], [x - sg * 5.2, y]] : [[ex, ty], [ex + sg * 5, ty], [ex + sg * 5, y], [x - sg * 5.2, y]], 'INSTR'); draw(g, x, y, sg, 0, s);
@@ -169,14 +188,15 @@ export function pid(p: Project, id: string): Sheet {
   data.forEach((s, i) => pen.text(16, 28 + i * 3.8, s, 2.2));
   const notes = ['1. Symbols and identification per ISA-5.1.', '2. Valves, instruments and trips are proposed by rule and need HAZOP and vendor confirmation.', '3. Drains, vents and control-valve bypasses are not shown.'];
   if (e.spared) notes.push(`${notes.length + 1}. ${e.tag}A shown. ${e.tag}B is identical, with its own isolation valves, strainer, check valve and gauge.`);
-  if (isVessel(e.type)) { const a = e.dims.psvArea; if (a) notes.push(`${notes.length + 1}. Relief valve area for external fire: ${sig(a)} mm2. Other relief cases are not evaluated.`); }
+  for (const d of relief(p).devices.filter(q => q.eqId === id && q.gov)) notes.push(`${notes.length + 1}. ${d.tag}: ${d.isVent ? `${sig(d.gov!.vent!)} Nm3/h air` : `set ${sig(d.set)} barg, ${d.count > 1 ? `${d.count} x ` : ''}orifice ${d.orifice}, NPS ${d.size}`}, governed by ${d.gov!.name.charAt(0).toLowerCase()}${d.gov!.name.slice(1)}.`);
   const tr = trips(p).filter(t => t.cause.on.id === id && t.effects.length);
   tr.forEach(t => notes.push(`${notes.length + 1}. ${t.cause.fn}-${t.cause.loop}: ${t.effects.join(', ')}.`));
-  pen.text(16, 372 - Math.max(0, notes.length - 7) * 4, 'NOTES', 2.6, 'l', { b: true });
-  notes.forEach((s, i) => pen.text(16, 376.5 - Math.max(0, notes.length - 7) * 4 + i * 4, wrap(s, 2.2, 385)[0], 2.2));
-  return { key: pidKey(e.tag), w: W, h: H, prims: pen.prims, tb };
+  const lines = notes.flatMap(s => wrap(s, 2.2, 370).map((q, i) => i ? `    ${q}` : q)), top = 408 - lines.length * 3.9;
+  pen.text(16, top - 4.6, 'NOTES', 2.6, 'l', { b: true });
+  lines.forEach((s, i) => pen.text(16, top + i * 3.9, s, 2.2));
+  return { key: pidKey(e.tag), w: W, h: H, prims: pen.prims, tb, hits };
 }
-const rank = (g: Instrument[]) => ({ PSV: 0, PVRV: 0, PT: 1, PZT: 2, TT: 3, TZT: 4, PDT: 5, LZT: 6, LG: 7, LT: 8 } as Record<string, number>)[g[0].fn] ?? 9;
+const rank = (g: Instrument[]) => ({ PSV: 0, PVRV: 0, ERV: 0, PT: 1, PZT: 2, TT: 3, TZT: 4, PDT: 5, LZT: 6, LG: 7, LT: 8 } as Record<string, number>)[g[0].fn] ?? 9;
 /** Tag of the equipment whose sheet shows a final element */
 function sheetOf(p: Project, tag: string): string | undefined {
   const l = p.lines.find(x => x.items.some(i => i.tag === tag)); if (!l) return;

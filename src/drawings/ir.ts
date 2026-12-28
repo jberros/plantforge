@@ -6,7 +6,14 @@ export type Prim =
   | { t: 'circle'; c: [number, number]; r: number; l: Layer; w?: number; fill?: string; dash?: boolean }
   | { t: 'text'; x: number; y: number; s: string; h: number; l: Layer; a?: 'l' | 'c' | 'r'; rot?: number; b?: boolean; bg?: boolean };
 export interface TitleBlock { project: string; client: string; contractor: string; unit: string; title: string; number: string; rev: string; status: string; sheet: string; scale: string; date: string }
-export interface Sheet { key: string; w: number; h: number; prims: Prim[]; tb: TitleBlock }
+/** Things on a sheet that can be picked or dropped on. `gap` is a free place on a line. */
+export type Hit =
+  | { k: 'item'; id: string; line: string; tag: string; x: number; y: number; r: number }
+  | { k: 'inst'; id: string; tag: string; x: number; y: number; r: number }
+  | { k: 'gap'; line: string; before?: string; side: 'from' | 'to'; x: number; y: number; r: number }
+  | { k: 'eq'; id: string; x: number; y: number; r: number }
+  | { k: 'link'; id: string; x: number; y: number; r: number };
+export interface Sheet { key: string; w: number; h: number; prims: Prim[]; tb: TitleBlock; hits?: Hit[] }
 
 /** Layer -> [screen colour, line weight mm, AutoCAD colour index] */
 export const LAYERS: Record<Layer, [string, number, number]> = {

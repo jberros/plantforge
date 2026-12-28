@@ -8,6 +8,7 @@ import { sig as f } from '../core/calc';
 import { instTag, trips } from '../core/rules';
 import { balances } from '../core/checks';
 import { mto } from '../core/piping';
+import { relief } from '../core/relief';
 import { streamRows } from '../drawings/pfd';
 import { h, para, ul, table, kv, note, type Block, type Doc } from './doc';
 import { CATEGORIES, docNumber, docItem, pidKey } from './register';
@@ -54,7 +55,7 @@ export function heatMassBalance(p: Project): Doc {
   out.push(note('Stream values are inputs, entered by hand or imported from a simulator. This app checks the mass balance; it does not simulate phase equilibrium or enthalpy.'));
   return { key: 'HMB', title: 'Heat and mass balance', landscape: true, blocks: out };
 }
-export const calculations = (p: Project): Doc => ({ key: 'CALC', title: 'Sizing calculations', blocks: resolve(p).calcs.flatMap(c => [h(`${c.subject}: ${c.title}`, 2), para(`Method: ${c.ref}`), table(['Quantity', 'Value', 'Unit', 'Remark'], c.rows.map(r => [r.label, r.value, r.unit ?? '', r.note ?? ''])), para(`Result: ${c.result}`), ...(c.warn ? [note(c.warn)] : [])]) });
+export const calculations = (p: Project): Doc => ({ key: 'CALC', title: 'Sizing calculations', blocks: [...resolve(p).calcs, ...relief(p).calcs].flatMap(c => [h(`${c.subject}: ${c.title}`, 2), para(`Method: ${c.ref}`), table(['Quantity', 'Value', 'Unit', 'Remark'], c.rows.map(r => [r.label, r.value, r.unit ?? '', r.note ?? ''])), para(`Result: ${c.result}`), ...(c.warn ? [note(c.warn)] : [])]) });
 
 export function datasheet(p: Project, tag: string): Doc | null {
   const r = resolve(p), e = r.equipment.find(x => x.tag === tag && !isNode(x.type)); if (!e) return null;
@@ -67,7 +68,7 @@ export function datasheet(p: Project, tag: string): Doc | null {
   const mech: [string, string][] = [];
   if (isVessel(e.type)) mech.push(['Inside diameter', `${n0(d.D * 1000)} mm`], ['Tangent to tangent', `${n0(d.L * 1000)} mm`], ['Orientation', e.type === 'vessel_h' ? 'Horizontal, two saddles' : e.type === 'reactor' ? 'Vertical, on lugs or legs' : 'Vertical, skirt'], ['Heads', '2:1 semi-ellipsoidal'], ['Shell / head thickness', `${d.t} mm (preliminary)`], ['Joint efficiency', '0.85, spot radiography'], ['Shell and head material', `${plateMat(e.material)}${/clad/.test(e.material) ? ' with 3 mm 316L clad' : ''}`], ['Total volume', `${f(d.vol)} m3`]);
   if (e.type === 'column') mech.push(['Trays', `${d.trays}, valve type, 600 mm spacing or as calculated`], ['Tray material', '410S or 316L']);
-  if (e.type === 'reactor') mech.push(['Agitator', `${e.motor} kW, ${f(e.absorbed)} kW absorbed`], ['Jacket', 'Plain or half-pipe, to jacket design conditions'], ['Shaft seal', 'Double mechanical seal']);
+  if (e.type === 'reactor') mech.push(['Agitator', `${e.motor} kW, ${f(e.absorbed)} kW absorbed`], ['Jacket', `Plain or half-pipe, design ${f(d.jp ?? e.dp)} barg; check the inner shell for this as external pressure`], ['Shaft seal', 'Double mechanical seal']);
   if (e.type === 'vessel_v' || (e.type === 'vessel_h' && o.some(l => l.from.port === 'gas'))) mech.push(['Demister', 'Wire mesh, 150 mm, 316L']);
   if (e.type === 'tank') mech.push(['Diameter x height', `${f(d.D)} x ${f(d.H)} m`], ['Gross volume', `${f(d.vol)} m3`], ['Bottom course', `${d.t} mm (preliminary)`], ['Roof', 'Fixed cone; confirm floating roof or blanketing need'], ['Material', e.material]);
   if (e.type === 'pump') mech.push(['Rated flow', `${f(d.q)} m3/h`], ['Differential head', `${f(d.head)} m`], ['Differential pressure', `${f(d.dpb)} bar`], ['Shaft power', `${f(e.absorbed)} kW at ${e.params.eff ?? 65} % efficiency (assumed)`], ['Motor', `${e.motor} kW, ${e.motor >= 200 ? b.voltageMV : b.voltageLV} V, ${b.frequency} Hz`], ['Type', 'Horizontal centrifugal, API 610 OH2 (confirm)'], ['Speed', V], ['NPSH available', 'To be calculated from the suction isometric'], ['NPSH required', V], ['Seal', 'API 682, arrangement and plan to be selected'], ['Casing / impeller', /316/.test(e.material) ? 'CF3M / CF3M (A-8)' : 'WCB / CA6NM (S-6)']);
@@ -76,7 +77,8 @@ export function datasheet(p: Project, tag: string): Doc | null {
   if (e.type === 'aircooler') mech.push(['Duty', `${n0(e.params.duty ?? 1000)} kW`], ['Bare-tube area', `${f(d.area)} m2`], ['Bay size', `${f(d.L)} x ${f(d.W)} m`], ['Fans', `${d.fans} at ${e.motor} kW, one with variable speed as a minimum`], ['Design air temperature', `${b.ambientDesign} degC`], ['Standard', 'API 661']);
   if (e.type === 'heater') mech.push(['Absorbed duty', `${n0(e.params.duty ?? 5000)} kW`], ['Fired duty', `${n0(d.fired)} kW`], ['Radiant area', `${f(d.area)} m2`], ['Burners', 'Low NOx, vendor to propose'], ['Standard', 'API 560']);
   blocks.push(kv([...des, ['Corrosion allowance', /316/.test(e.material) && !/clad/.test(e.material) ? '0 mm' : `${b.corrosionAllowance} mm`], ['Insulation', all.some(l => l.insulation === 'H') ? 'Heat conservation' : 'None'], ...mech], 'Design and construction'));
-  if (all.length) { const instN = isVessel(e.type) ? [['PSV', '1', 'By relief sizing', '', 'Relief valve'], ['L1 to L4', '4', '2', '', 'Level instruments'], ['P1, T1', '2', '2 / 1-1/2', '', 'Pressure, thermowell'], ['M1', '1', d.D >= 1 ? '24' : '18', '', 'Manway'], ['V1, D1', '2', '2', '', 'Vent, drain']] : [];
+  const psv = relief(p).devices.find(q => q.eqId === e.id && q.fn === 'PSV');
+  if (all.length) { const instN = isVessel(e.type) ? [['PSV', String(psv?.count ?? 1), psv?.size.split(' x ')[0] ?? 'By sizing', '', psv ? `Relief valve ${psv.tag}` : 'Relief valve'], ['L1 to L4', '4', '2', '', 'Level instruments'], ['P1, T1', '2', '2 / 1-1/2', '', 'Pressure, thermowell'], ['M1', '1', d.D >= 1 ? '24' : '18', '', 'Manway'], ['V1, D1', '2', '2', '', 'Vent, drain']] : [];
     blocks.push(table(['Mark', 'Qty', 'NPS', 'Rating', 'Service'], [...all.map((l, k) => [`N${k + 1}`, e.type === 'pump' && e.spared ? '1 each' : '1', npsLabel(l.size), `Class ${l.rating} RF`, `${CATALOG[e.type].ports.find(q => q.id === (l.to.eq === e.id ? l.to.port : l.from.port))?.label}, line ${l.tag}`]), ...instN], 'Nozzle schedule')); }
   if (e.massEmpty) blocks.push(table(['Weight', 'kg'], [['Empty', n0(e.massEmpty)], ['Operating', n0(e.massOp)], ['Hydrotest', n0(e.massTest)]], 'Estimated weights'));
   const c = r.calcs.filter(q => q.subject === e.tag && q.warn); if (c.length) blocks.push(note(c.map(q => q.warn).join(' ')));

@@ -4,6 +4,7 @@ import { isNode } from './types';
 import { CATALOG, port, boxToWorld, localBoxes, type Box } from './catalog';
 import { resolve, rhoOf, type REq } from './resolve';
 import { spareOffset } from './piping';
+import { relief } from './relief';
 import { applyRules } from './rules';
 
 export type Result = { ok: true; project: Project; id?: string } | { ok: false; error: string };
@@ -120,5 +121,7 @@ export function parseProject(text: string): Result {
   const ids = new Set(p.equipment.map(e => e.id));
   if (p.equipment.some(e => !CATALOG[e.type] || typeof e.tag !== 'string' || typeof e.material !== 'string' || ![e.x, e.y, e.e, e.n, e.el].every(Number.isFinite) || !e.params)) return { ok: false, error: 'An equipment record in this file is damaged.' };
   if (p.lines.some(l => !ids.has(l.from?.eq) || !ids.has(l.to?.eq) || !l.stream?.comp || !Array.isArray(l.items) || !Number.isFinite(l.stream.flow))) return { ok: false, error: 'A line record in this file is damaged.' };
-  return { ok: true, project: { ...p, docs: p.docs ?? {} } };
+  const q = { ...p, docs: p.docs ?? {} };
+  // Files from before version 0.2 have no thermal, compressor or tank relief devices
+  return { ok: true, project: !q.rulesLocked && relief(q).missing.length ? applyRules(q) : q };
 }

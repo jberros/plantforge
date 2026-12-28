@@ -6,6 +6,7 @@ import { resolve } from '../core/resolve';
 import { FLUIDS, MATERIALS, NPS, PIPE_CLASSES, npsLabel } from '../core/data';
 import { patchEquipment, patchLine, patchStream, removeEquipment, removeLine, setItems } from '../core/edit';
 import { sig } from '../core/calc';
+import { relief } from '../core/relief';
 import { commit, toast } from './store';
 import { Num, Pick, Text } from './fields';
 
@@ -18,7 +19,7 @@ export function Inspector({ p, sel, onSelect }: { p: Project; sel: Sel; onSelect
 function EqPanel({ p, id, onSelect }: { p: Project; id: string; onSelect: (s: Sel) => void }) {
   const r = resolve(p), e = r.eq.get(id); if (!e) return null; const c = CATALOG[e.type], node = isNode(e.type);
   const set = (o: Parameters<typeof patchEquipment>[2]) => { const q = patchEquipment(p, id, o); if (q.ok) commit(q.project); else toast(q.error, true); };
-  const calcs = e.calcs;
+  const calcs = [...e.calcs, ...relief(p).calcs.filter(q => q.subject === e.tag)];
   return <>
     <h2>{e.fullTag}</h2><p className="sub">{c.name}</p>
     {!!e.summary.length && <dl className="facts">{e.summary.map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}<div><dt>Design</dt><dd>{e.type === 'tank' ? 'Atmospheric' : e.sides ? e.sides.map(s => `${sig(s.dp)} barg / ${s.dt} °C`).join(', ') : `${sig(e.dp)} barg / ${e.dt} °C`}</dd></div></dl>}

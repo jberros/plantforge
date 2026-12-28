@@ -24,7 +24,7 @@ The central idea is **model once, issue everything**. The user defines equipment
 
 | Discipline | Generated | Draft | Tracked |
 | --- | --- | --- | --- |
-| Process | Basis of design, process description, PFD, heat and mass balance, P&ID, equipment list, sizing calculations, utility summary | Relief summary (fire case) | Simulation report, flare study |
+| Process | Basis of design, process description, PFD, heat and mass balance, P&ID, equipment list, sizing calculations, relief valve sizing and flare loads, utility summary | | Simulation report, flare study |
 | Mechanical | Datasheet per item | Specifications: vessels, tanks, exchangers, rotating, coating and insulation | |
 | Piping | Plot plan, 3D model, line list, material classes, valve list, take-off, isometrics with PCF | Fabrication and testing specification | Stress analysis, general arrangements, support drawings |
 | Instrument | Index, I/O list, control, shutdown and relief valve datasheets | Cause and effect, specification | Loop diagrams, hook-ups |
@@ -44,6 +44,8 @@ flowchart LR
   A[Project model<br>equipment, lines, streams] --> R[Resolve<br>sizing and design conditions]
   A --> L[P&ID rules<br>valves, loops, trips]
   L --> R
+  R --> S[Relief cases<br>loads, areas, governing case]
+  S --> D & T
   R --> P[3D routing<br>placement, clashes]
   R --> D[Drawings] & T[Lists and documents]
   P --> D & T
@@ -56,7 +58,8 @@ flowchart LR
 | --- | --- | --- |
 | Model | `src/core/types.ts`, `edit.ts` | Data types and pure edit operations |
 | Engineering | `src/core/calc.ts`, `data.ts`, `resolve.ts` | Methods, code tables, sizing with a calculation sheet for each result |
-| Rules | `src/core/rules.ts` | Proposed valves, instruments, control loops, trips |
+| Rules | `src/core/rules.ts`, `pidedit.ts` | Proposed valves, instruments, control loops, trips; edits made on the P&ID |
+| Relief | `src/core/relief.ts` | Overpressure cases, loads, areas, governing case, flare loads, tank vents |
 | Piping | `src/core/router.ts`, `piping.ts` | Orthogonal A* routing, component placement, clash check, take-off, PCF |
 | Drawings | `src/drawings/` | One primitive format, rendered to SVG, PDF and DXF |
 | Documents | `src/docs/` | One block format, rendered on screen and to PDF, Word, Excel |
@@ -81,38 +84,41 @@ Design choices:
 | Exchangers and air coolers | LMTD with assumed U |
 | Pumps and compressors | Hydraulic and isentropic power, API 610 driver margin |
 | Tanks | API 650 one-foot method |
-| Relief | API 521 fire heat input, API 520 vapour area (fire case only) |
+| Relief loads | API 521: external fire, blocked vapour and liquid outlets, control valve failure, gas blowby, loss of cooling, reflux or power, excess heat, tube rupture (10/13 rule), thermal expansion, blocked compressor discharge |
+| Relief areas | API 520 Part I: critical and subcritical vapour, liquid with viscosity correction, two-phase by the omega method (frozen flow); API 526 orifices |
+| Tank vents | API 2000: normal breathing and emergency fire venting |
 | Control valves | IEC 60534 / ISA-75, assumed pressure drop |
 
 ## 6. Stages
 
 | Stage | Scope | Done when |
 | --- | --- | --- |
-| **1. Working core (this release, 0.1)** | Everything marked generated or draft in section 3, three sample projects, export package | Tests pass, sample projects have no open checks, exported files open in independent readers |
-| **2. Engineering depth** | P&ID editing on the sheet, reducers and branch fittings, spare pump piping, pump NPSH and system curves, all relief cases, vessel nozzle reinforcement, wind and seismic, loop diagrams, area classification, foundation drawings | A discipline lead signs off each method against a benchmark job |
+| **1. Working core (released, 0.1)** | Everything marked generated or draft in section 3, three sample projects, export package | Tests pass, sample projects have no open checks, exported files open in independent readers |
+| **2. Engineering depth (in progress, 0.2)** | Done: relief cases, P&ID editing on the sheet. Next: reducers and branch fittings, spare pump piping, pump NPSH and system curves, vessel nozzle reinforcement, wind and seismic, loop diagrams, area classification, foundation drawings | A discipline lead signs off each method against a benchmark job |
 | **3. Team and control** | Server and database, accounts and roles, check and approve workflow, transmittals, comments, model history and revision clouds, multi-unit projects | Two disciplines work on one project with an audit trail |
 | **4. Connections** | DEXPI / ISO 15926 P&ID exchange, IFC and STEP export, HYSYS / Aspen Plus / DWSIM import, CAESAR II neutral file, Primavera and MS Project, supplier catalogues | Round trip with one tool in each group |
 | **5. Commercial and construction** | Cost estimate, WBS and schedule, bid tabulation, expediting, work packages, weld and test-pack tracking, commissioning systems | One pilot EPCm package run end to end |
 
-Suggested order inside stage 2: relief cases, P&ID editing, reducers and branches, NPSH. These remove the most manual rework in FEED.
+Suggested order for the rest of stage 2: reducers and branches, spare pump piping, NPSH and system curves.
 
 ## 7. Quality and risk
 
 | Risk | Control |
 | --- | --- |
 | Output taken as a finished design | Every sheet and document states that it is preliminary. Assumed values are labelled. Drafts are marked in the app |
-| Wrong formula or table value | Tests against hand calculations and a published API 520 example. A second engineer must verify code tables before project use |
+| Wrong formula or table value | Tests against hand calculations and published API 520 and API 2000 examples. A second engineer must verify code tables before project use |
 | Codes change | Tables sit in one file. Documents cite the edition in force at contract |
 | Copyright in standards | The app calls up standards by number and does not copy their text |
 | Large models slow the browser | Results are cached and recalculated only when geometry changes. Routing moves to a worker in stage 2 |
 | Loss of data in browser storage | Project file save and open, moved to a server in stage 3 |
 
-## 8. Limits of version 0.1
+## 8. Limits of version 0.2
 
 - No thermodynamic simulation. Streams are typed in or imported from CSV; the app checks the mass balance.
 - One unit per project and one P&ID sheet per equipment item.
 - Nozzles take the line size. Reducers, drains, vents, bypasses and supports are not modelled.
 - Standby pumps appear in the layout, 3D model and lists, but their piping is not routed.
-- Relief sizing covers external fire only.
+- Relief loads use normal flows, a design-pressure limit for battery-limit sources unless one is entered, and simplified properties. Two-phase areas leave out flashing. Runaway reaction needs test data entered by the user. Inlet pressure loss, outlet velocity and reaction force are not checked.
+- P&ID layout is automatic: items move along and between lines, but bubbles and lines are not placed freely.
 - Layout checks cover overlap and 1.5 m access, not fire and explosion spacing.
 - Code tables are typed in from common references and need verification against the licensed standards.

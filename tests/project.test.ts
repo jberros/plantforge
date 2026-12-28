@@ -9,12 +9,17 @@ import { getSheet } from '../src/drawings';
 import { toDxf, toSvg } from '../src/drawings/ir';
 import { trips } from '../src/core/rules';
 import * as E from '../src/core/edit';
+import * as P from '../src/core/pidedit';
+import { relief } from '../src/core/relief';
+import { pidItems } from '../src/drawings/pid';
 import type { Project } from '../src/core/types';
 
 const samples = TEMPLATES.filter(t => t.id !== 'new');
 describe.each(samples.map(t => [t.name, t.make()] as [string, Project]))('%s', (_n, p) => {
   it('closes the mass balance on every item', () => expect(balances(p).filter(b => !b.ok)).toEqual([]));
-  it('has no errors and no warnings', () => expect(checks(p)).toEqual([]));
+  it('has no errors and no warnings', () => expect(checks(p).filter(c => c.level !== 'info')).toEqual([]));
+  it('gives every relief device a governing case, the largest one', () => { const r = relief(p); expect(r.missing).toEqual([]); expect(r.devices.length).toBeGreaterThan(2); for (const d of r.devices) { expect(d.gov, d.tag).toBeTruthy(); for (const c of d.cases.filter(q => q.status === 'sized')) { expect(Number.isFinite(d.isVent ? c.vent : c.area)).toBe(true); expect(d.isVent ? c.vent! : c.area).toBeLessThanOrEqual(d.isVent ? d.gov!.vent! : d.gov!.area); } } });
+  it('offers every item on each P&ID for editing, inside the frame', () => { const seen = new Set<string>(); for (const e of pidItems(p)) for (const h of getSheet(p, `PID:${e.tag}`)!.hits!) { expect(h.x).toBeGreaterThan(10); expect(h.x).toBeLessThan(584); if (h.k === 'item' || h.k === 'inst') seen.add(h.id); } expect([...p.lines.flatMap(l => l.items), ...p.instruments].filter(i => !seen.has(i.id)).map(i => i.id)).toEqual([]); });
   it('routes every line orthogonally between its nozzles without clashes', () => {
     const pp = piping(p), r = resolve(p); expect(pp.clashes).toEqual([]); expect(pp.runs.size).toBe(p.lines.length);
     for (const q of pp.runs.values()) {
@@ -62,4 +67,40 @@ describe('editing', () => {
     const s = E.patchEquipment(oilGas(), 'V-102', { e: 18, n: 31 }); expect(s.ok && checks(s.project).some(c => c.area === 'Layout')).toBe(true);
   });
   it('escapes user text in SVG', () => { const r = E.patchEquipment(oilGas(), 'V-101', { service: '<img src=x onerror=alert(1)>' }); expect(r.ok && toSvg(getSheet(r.project, 'PFD')!)).not.toContain('<img'); });
+});
+
+describe('relief', () => {
+  const dev = (p: Project, fn: string, id: string) => relief(p).devices.find(d => d.fn === fn && d.inst.on.id === id)!, kase = (p: Project, fn: string, id: string, key: string) => dev(p, fn, id).cases.find(c => c.key === key)!;
+  it('takes the column design pressure from the column, not from the reflux pump', () => { const c = resolve(petrochem()).eq.get('C-201')!; expect(c.opP).toBe(0.7); expect(c.dp).toBe(3.5); });
+  it('sizes loss of cooling on the full overhead and leaves the open reflux drum to the column valve', () => { const p = petrochem(); expect(kase(p, 'PSV', 'C-201', 'cooling').W).toBe(70000); expect(kase(p, 'PSV', 'V-201', 'cooling').status).toBe('na'); });
+  it('brings loss of cooling to the drum once a valve separates it from the column', () => { let p = petrochem(); p = P.insertItem(p, 'gate', { line: 'L4', side: 'from' }).project; expect(kase(p, 'PSV', 'V-201', 'cooling').status).toBe('sized'); });
+  it('uses the 10/13 rule for tube rupture', () => { const p = oilGas(), d = relief(p).devices.find(q => q.protects.startsWith('E-101'))!; expect(d.cases.find(c => c.key === 'rupture')!.status).toBe('sized'); const q = E.patchStream(E.patchStream(p, 'L13', { p: 10 }), 'L14', { p: 9 }); expect(relief(q).devices.find(x => x.protects.startsWith('E-101'))!.cases.find(c => c.key === 'rupture')!.status).toBe('na'); });
+  it('drops blocked outlet when the source cannot reach set pressure', () => { const p = E.patchEquipment(oilGas(), 'BL-101', { params: { pmax: 11 } }); expect(p.ok && kase(p.project, 'PSV', 'V-101', 'vapour').status).toBe('na'); });
+  it('finds gas blowby from the separator to the atmospheric tank', () => expect(dev(oilGas(), 'ERV', 'TK-101').cases.some(c => c.key.startsWith('blowby') && c.vent! > 1000)).toBe(true));
+  it('takes entered cases, keeps reasons for excluded ones, and clears the open runaway case', () => {
+    const p = TEMPLATES[2].make(), k = dev(p, 'PSV', 'R-301').key; expect(checks(p).some(c => c.level === 'info')).toBe(true);
+    const q = P.setRelief(p, k, { manual: [{ id: 'x', name: 'Runaway, DIERS test', phase: 'V', flow: 20000, t: 160, mw: 18 }] }); expect(dev(q, 'PSV', 'R-301').gov!.name).toBe('Runaway, DIERS test'); expect(checks(q)).toEqual([]);
+    const s = P.setRelief(q, k, { skip: { fire: 'No flammable inventory' } }); expect(kase(s, 'PSV', 'R-301', 'fire').why).toBe('No flammable inventory'); expect(JSON.stringify(getDoc(s, 'RELIEF'))).toContain('No flammable inventory');
+  });
+  it('reports a vessel whose relief valve was deleted', () => { const p = oilGas(), q = P.removeInstruments(p, [dev(p, 'PSV', 'V-101').inst.id]); expect(checks(q).some(c => c.level === 'error' && c.area === 'Relief' && c.subject === 'V-101')).toBe(true); });
+  it('splits a load too large for one valve', () => { let p = petrochem(); for (const l of ['L3', 'L4', 'L5', 'L6']) p = E.patchStream(p, l, { flow: 140000 }); expect(dev(p, 'PSV', 'C-201').count).toBeGreaterThan(1); });
+});
+
+describe('P&ID editing', () => {
+  const tags = (p: Project, id: string, s: 'from' | 'to') => p.lines.find(l => l.id === id)!.items.filter(i => i.side === s).map(i => i.tag);
+  it('inserts, moves, retags and deletes a valve', () => {
+    const p = oilGas(), l = p.lines.find(q => q.id === 'L9')!, a = l.items.filter(i => i.side === 'from'), r = P.insertItem(p, 'globe', { line: 'L9', before: a[1].id, side: 'from' }); let q = r.project;
+    expect(q.rulesLocked).toBe(true); expect(q.lines.find(x => x.id === 'L9')!.items.filter(i => i.side === 'from')[1].id).toBe(r.id);
+    q = P.shiftItem(q, r.id, -1); expect(q.lines.find(x => x.id === 'L9')!.items.find(i => i.side === 'from')!.id).toBe(r.id);
+    q = P.moveItem(q, r.id, { line: 'L1', side: 'to' }); expect(P.findItem(q, r.id)!.line.id).toBe('L1'); expect(tags(q, 'L9', 'from')).toEqual(tags(p, 'L9', 'from'));
+    const t = P.patchItem(q, r.id, { tag: 'hv-9001' }); expect(t.ok && P.findItem(t.project, r.id)!.item.tag).toBe('HV-9001'); expect(P.patchItem(q, r.id, { tag: a[0].tag }).ok).toBe(false);
+    expect(P.findItem(P.removeItem(q, r.id), r.id)).toBeUndefined();
+  });
+  it('leaves the project alone when an item is dropped where it was', () => { const p = oilGas(), a = p.lines[0].items; expect(P.moveItem(p, a[0].id, { line: p.lines[0].id, before: a[1].id, side: 'from' })).toBe(p); });
+  it('renumbers a whole loop, control valve included', () => { const p = oilGas(), c = p.instruments.find(i => i.fn === 'LIC')!, r = P.renameLoop(p, c.loop, '901'); expect(r.ok).toBe(true); if (r.ok) { const n = r.project.instruments.find(i => i.id === c.id)!; expect(n.loop).toBe('901'); expect(n.acts).toBe('LV-901'); expect(r.project.lines.some(l => l.items.some(i => i.tag === 'LV-901'))).toBe(true); } expect(P.renameLoop(p, c.loop, p.instruments.find(i => i.loop !== c.loop)!.loop).ok).toBe(false); });
+  it('adds a flow loop with its element and shows a gauge where it was placed', () => {
+    let p = oilGas(); const f = P.addInstrument(p, P.PRESETS.find(q => q.id === 'fic')!, { line: 'L3', side: 'from' }); p = f.project; const i = p.instruments.find(q => q.id === f.id)!; expect(p.lines.find(l => l.id === 'L3')!.items.some(q => q.tag === `FE-${i.loop}`)).toBe(true);
+    const a = p.lines.find(l => l.id === 'L8')!.items.filter(q => q.side === 'to'), g = P.addInstrument(p, P.PRESETS[0], { line: 'L8', side: 'to', before: a[1].id }); const h = getSheet(g.project, 'PID:P-101')!.hits!, x = (id: string) => h.find(q => 'id' in q && q.id === id)!.x; expect(x(g.id)).toBeGreaterThan(x(a[0].id)); expect(x(g.id)).toBeLessThan(x(a[1].id)); expect(getSheet(g.project, 'PID:V-101')!.hits!.some(q => 'id' in q && q.id === g.id)).toBe(false);
+  });
+  it('unlinks a controller from a deleted valve', () => { const p = oilGas(), c = p.instruments.find(i => i.fn === 'LIC')!, v = p.lines.flatMap(l => l.items).find(i => i.tag === c.acts)!; expect(P.removeItem(p, v.id).instruments.find(i => i.id === c.id)!.acts).toBeUndefined(); });
 });

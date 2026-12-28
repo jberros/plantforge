@@ -6,6 +6,7 @@ import { resolve } from './resolve';
 import { piping } from './piping';
 import { elbow, flangeRating } from './data';
 import { dist } from './router';
+import { openCases, relief } from './relief';
 import { C } from './checkutil';
 
 export interface Issue { level: 'error' | 'warning' | 'info'; area: string; subject: string; text: string }
@@ -39,6 +40,12 @@ export function checks(p: Project, withPiping = true): Issue[] {
     if (Number.isNaN(rate) || rate < l.dp) add('error', 'Piping class', l.tag, `Design ${C(l.dp)} barg at ${l.dt} degC exceeds the Class ${l.rating} rating`);
     if (!l.adequate) add('warning', 'Line sizing', l.tag, 'Outside the velocity, pressure-drop or wall-thickness criteria; use parallel lines or a larger size');
   }
+  // Relief
+  const rf = relief(p);
+  for (const m of rf.missing) add('error', 'Relief', m.subject, m.text);
+  for (const d of rf.devices) { for (const c of openCases(d)) add('info', 'Relief', d.tag, `${c.name}: ${c.why}`); if (!d.isVent && !d.gov && !openCases(d).length) add('warning', 'Relief', d.tag, 'No case gives a load for this valve'); }
+  for (const i of p.instruments) if (/(IC|IC[A-Z]?)$/.test(i.fn) && i.loc === 'dcs' && !i.acts) add('warning', 'Control', `${i.fn}-${i.loop}`, 'Controller has no final element');
+  for (const l of p.lines) for (const i of l.items) if (i.kind === 'cv' && !p.instruments.some(q => q.acts === i.tag)) add('warning', 'Control', i.tag, 'No controller drives this control valve');
   // Layout
   const majors = r.equipment.filter(e => !isNode(e.type));
   for (let i = 0; i < majors.length; i++) for (let j = i + 1; j < majors.length; j++) {

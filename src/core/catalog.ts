@@ -12,7 +12,7 @@ export interface CatalogEntry {
 const p = (id: string, label: string, x: number, y: number, dir: Dir2, io: Port['io'] = 'any'): Port => ({ id, label, x, y, dir, io });
 
 export const CATALOG: Record<EqType, CatalogEntry> = {
-  bl_in: { type: 'bl_in', name: 'Battery limit, incoming', prefix: 'BL', w: 34, h: 12, ports: [p('o', 'Outlet', 17, 0, 'R', 'out')], inputs: [] },
+  bl_in: { type: 'bl_in', name: 'Battery limit, incoming', prefix: 'BL', w: 34, h: 12, ports: [p('o', 'Outlet', 17, 0, 'R', 'out')], inputs: [['pmax', 'Maximum source pressure', 'barg', null]] },
   bl_out: { type: 'bl_out', name: 'Battery limit, outgoing', prefix: 'BL', w: 34, h: 12, ports: [p('i', 'Inlet', -17, 0, 'L', 'in')], inputs: [] },
   tee: { type: 'tee', name: 'Tee / junction', prefix: 'T', w: 3, h: 3, ports: [p('a', 'A', -1.5, 0, 'L'), p('b', 'B', 1.5, 0, 'R'), p('c', 'C', 0, -1.5, 'U'), p('d', 'D', 0, 1.5, 'D')], inputs: [] },
   vessel_v: {
@@ -33,7 +33,7 @@ export const CATALOG: Record<EqType, CatalogEntry> = {
   tank: {
     type: 'tank', name: 'Storage tank', prefix: 'TK', w: 58, h: 46,
     ports: [p('in', 'Inlet', -29, -14, 'L', 'in'), p('out', 'Outlet', 29, 17, 'R', 'out')],
-    inputs: [['D', 'Diameter', 'm', null], ['H', 'Shell height', 'm', null], ['days', 'Storage time', 'days', 1]],
+    inputs: [['D', 'Diameter', 'm', null], ['H', 'Shell height', 'm', null], ['days', 'Storage time', 'days', 1], ['latent', 'Latent heat (fire case)', 'kJ/kg', null], ['mwr', 'Relief vapour MW', 'kg/kmol', null]],
   },
   pump: {
     type: 'pump', name: 'Centrifugal pump', prefix: 'P', w: 18, h: 18,

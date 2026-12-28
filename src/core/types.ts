@@ -77,11 +77,17 @@ export interface Instrument {
   /** What it measures or protects */ on: { kind: 'eq' | 'line'; id: string };
   service: string;
   /** Final element tag it drives */ acts?: string;
+  /** Where a line instrument is tapped: before an in-line item, or at the end of that part of the line */ at?: { before?: string; side: 'from' | 'to' };
   auto?: boolean;
 }
 
 export interface DocControl { rev: string; status: DocStatus; date: string; by: string; note?: string }
 export type DocStatus = 'Not started' | 'In progress' | 'IDC' | 'IFR' | 'IFA' | 'IFD' | 'IFC' | 'As-built';
+
+/** A relief case worked out elsewhere, such as a simulation or a runaway-reaction test */
+export interface ManualRelief { id: string; name: string; phase: 'V' | 'L'; flow: number; t: number; /** kg/kmol */ mw?: number; /** kg/m3 */ rho?: number }
+/** User input for one relief device. `skip` maps a case to the reason it does not apply. */
+export interface ReliefInput { manual?: ManualRelief[]; skip?: Record<string, string> }
 
 export interface Rack { e0: number; e1: number; n: number; width: number; el: number }
 
@@ -91,6 +97,7 @@ export interface Basis {
   codes: { vessels: string; piping: string; tanks: string; pumps: string; exchangers: string; electrical: string; relief: string };
   voltageMV: number; voltageLV: number; frequency: number;
   northDeg: number;
+  /** Built-up plus superimposed back pressure at relief valve outlets, barg */ flareBackP?: number;
 }
 
 export interface Project {
@@ -101,6 +108,7 @@ export interface Project {
   basis: Basis; rack: Rack;
   equipment: Equipment[]; lines: Line[]; instruments: Instrument[];
   docs: Record<string, DocControl>;
+  relief?: Record<string, ReliefInput>;
   /** True once valves or instruments have been edited by hand; rules then stop rewriting them */ rulesLocked?: boolean;
   updated: string;
 }

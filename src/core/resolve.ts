@@ -69,7 +69,9 @@ function sizeEquipment(e: Equipment, p: Project, ins: Line[], outs: Line[]): REq
   const all = [...ins, ...outs];
   const v = (k: string): number => e.params[k] ?? cat.inputs.find(i => i[0] === k)?.[3] ?? NaN;
   const fixed = (k: string) => e.params[k] !== undefined;
-  const opP = all.length ? Math.max(...all.map(l => l.stream.p)) : 0;
+  // A vessel or tank runs at its outlet pressure: inlet lines may still be upstream of a control valve, and the jacket is separate
+  const own = (isVessel(e.type) && e.type !== 'filter') || e.type === 'tank' ? outs.filter(l => l.from.port !== 'jout') : [];
+  const opP = Math.max(0, ...(own.length ? own : all.filter(l => l.to.port !== 'jin' && l.from.port !== 'jout')).map(l => l.stream.p));
   const opT = all.length ? Math.max(...all.map(l => l.stream.t)) : p.basis.ambientMax;
   const atm = e.type === 'tank';
   const out: REq = {
@@ -102,18 +104,7 @@ function sizeEquipment(e: Equipment, p: Project, ins: Line[], outs: Line[]): REq
       row('Corroded inside radius R', Ri, 'mm'), row('Corrosion allowance', ca, 'mm'),
       row('Shell t = P.R/(S.E - 0.6P) + CA', ts, 'mm'), row('Head t = P.D/(2S.E - 0.2P) + CA', th, 'mm'),
     ], `Use ${t} mm plate for shell and heads`, Number.isNaN(S) ? 'Design temperature is above the built-in stress table.' : undefined);
-    // Fire case relief
-    const wetH = Math.min(vertical ? d.h0 + d.L * wettedFrac : 7.6, 7.6);
-    const Aw = vertical ? Math.PI * d.D * Math.max(0, wetH - d.h0) + 1.084 * d.D ** 2 : area * wettedFrac;
-    const Q = C.fireHeat(Aw, e.insulated ? 0.3 : 1), W = Q * 3600 / v('latent'), P1 = (out.dp * 1.21 + C.PATM) * 100;
-    const a = C.psvVapour(W, out.dt + 60 + 273, 1, v('mwr'), 1.1, P1), o = C.orifice(a);
-    d.psvArea = a; d.psvLoad = W;
-    add('Relief valve, external fire case', `${p.basis.codes.relief}: heat absorption (API 521), vapour area (API 520-I)`, [
-      row('Wetted area', Aw, 'm2', 'To 7.6 m above grade'), row('Environment factor F', e.insulated ? 0.3 : 1, '', 'Adequate drainage assumed'),
-      row('Heat input Q = 43.2 F A^0.82', Q, 'kW'), row('Latent heat', v('latent'), 'kJ/kg', 'Input'), row('Relief load', W, 'kg/h'),
-      row('Relieving pressure (121 %)', P1, 'kPa(a)'), row('Relieving temperature', out.dt + 60, 'degC', 'Assumed design + 60; confirm by simulation'), row('Molecular weight', v('mwr'), 'kg/kmol', 'Input'),
-      row('Required area', a, 'mm2'),
-    ], o ? `Orifice ${o[0]} (${o[1]} mm2). Fire case only: blocked outlet, tube rupture, control-valve failure and other cases still to be evaluated.` : 'Exceeds a single T orifice; use multiple valves.');
+    d.liqFrac = wettedFrac; d.vert = vertical ? 1 : 0; d.latent = v('latent'); d.mwr = v('mwr');
   };
   const gasRow = () => vap ? { rhoV: rhoOf(vap.stream), Qv: vap.stream.flow / rhoOf(vap.stream) / 3600 } : { rhoV: 0, Qv: 0 };
 
@@ -175,6 +166,7 @@ function sizeEquipment(e: Equipment, p: Project, ins: Line[], outs: Line[]): REq
         if (need > a) warn = `Jacket is short of area by ${f(need - a)} m2: add an internal coil or an external cooler, or increase the volume.`;
       }
       add('Stirred-tank reactor volume', 'Residence-time sizing', rows, `${f(d.D)} m ID x ${f(d.L)} m T/T, agitator motor ${out.motor} kW`, warn);
+      if (jin || jout) d.jp = designP(Math.max(jin?.stream.p ?? 0, jout?.stream.p ?? 0));
       pressureVessel(v('fill') / 100, true);
       break;
     }
@@ -192,6 +184,7 @@ function sizeEquipment(e: Equipment, p: Project, ins: Line[], outs: Line[]): REq
       const sg = Math.max(rhoL, 1) / 1000, Sd = family(e.material) === 'SS' ? 145 : 160;
       const td = C.tankShell(d.D, d.H, sg, Sd, ca), tt = C.tankShell(d.D, d.H, 1, Sd * 1.07, 0), tmin = d.D < 15 ? 5 : 6;
       d.t = Math.max(tmin, C.plate(Math.max(td, tt)));
+      { const cp = (ins[0] ?? outs[0])?.stream.comp ?? {}, tot = Object.values(cp).reduce((x, y) => x + y, 0), wet = !tot || (cp.Water ?? 0) > 0.5 * tot; d.aqueous = wet ? 1 : 0; d.latent = v('latent') || (wet ? 2257 : 350); d.mwr = v('mwr') || (wet ? 18 : 100); }
       out.massEmpty = (Math.PI * d.D * d.H * d.t * 0.8 + 2 * Math.PI * d.D ** 2 / 4 * 7) / 1000 * 7850 * 1.15;
       out.massOp = out.massEmpty + d.vol * 0.9 * rhoL; out.massTest = out.massEmpty + d.vol * 1000;
       add('Storage tank', `${p.basis.codes.tanks}, one-foot method`, [
@@ -200,6 +193,7 @@ function sizeEquipment(e: Equipment, p: Project, ins: Line[], outs: Line[]): REq
       ], `${f(d.D)} m dia x ${f(d.H)} m high, ${f(d.vol)} m3 gross, bottom course ${d.t} mm`);
       break;
     }
+    case 'bl_in': d.pmax = v('pmax') || (outs[0] ? designP(outs[0].stream.p) : 0); break;
     case 'pump': {
       const s = ins[0], o = outs[0]; Object.assign(d, { L: 1.8, W: 0.8, H: 1.15 });
       if (s && o) {
