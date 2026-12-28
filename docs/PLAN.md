@@ -127,7 +127,7 @@ Design choices:
 | Stage | Scope | Done when |
 | --- | --- | --- |
 | **1. Working core (released, 0.1)** | Everything marked generated or draft in section 3, three sample projects, export package | Tests pass, sample projects have no open checks, exported files open in independent readers |
-| **2. Engineering depth (in progress, 0.6)** | Done: relief cases, P&ID editing on the sheet, reducers and branch fittings, standby pump piping, pump NPSH and system curves, fire protection, control valve sizing from the system, hazardous area classification, tank farm design, company rules in a private file, phases with reviews and approval, hand edits on isometrics and material, several projects side by side, airport fuel depots with apron hydrants. Next: the client's own document list for each phase, comparison with an existing tank farm, pipe supports and spools, vessel nozzle reinforcement, wind and seismic, loop diagrams, foundation drawings | A discipline lead signs off each method against a benchmark job |
+| **2. Engineering depth (in progress, 0.7)** | Done: relief cases, P&ID editing on the sheet, reducers and branch fittings, standby pump piping, pump NPSH and system curves, fire protection, control valve sizing from the system, hazardous area classification, tank farm design, company rules in a private file, phases with reviews and approval, hand edits on isometrics and material, several projects side by side, airport fuel depots with apron hydrants, dragging equipment in 3D with a list of the documents that follow. Next: the client's own document list for each phase, comparison with an existing tank farm, pipe supports and spools, vessel nozzle reinforcement, wind and seismic, loop diagrams, foundation drawings | A discipline lead signs off each method against a benchmark job |
 | **3. Team and control** | Server and database, accounts and roles, check and approve workflow, transmittals, comments, model history and revision clouds, multi-unit projects | Two disciplines work on one project with an audit trail |
 | **4. Connections** | DEXPI / ISO 15926 P&ID exchange, IFC and STEP export, HYSYS / Aspen Plus / DWSIM import, CAESAR II neutral file, Primavera and MS Project, supplier catalogues | Round trip with one tool in each group |
 | **5. Commercial and construction** | Cost estimate, WBS and schedule, bid tabulation, expediting, work packages, weld and test-pack tracking, commissioning systems | One pilot EPCm package run end to end |
@@ -145,7 +145,7 @@ Suggested order for the rest of stage 2: a check against a known tank farm, pipe
 | Large models slow the browser | Results are cached and recalculated only when geometry changes. Routing moves to a worker in stage 2 |
 | Loss of data in browser storage | Project file save and open, moved to a server in stage 3 |
 
-## 8. Limits of version 0.6
+## 8. Limits of version 0.7
 
 - No thermodynamic simulation. Streams are typed in or imported from CSV; the app checks the mass balance.
 - One unit per project and one P&ID sheet per equipment item.
@@ -156,6 +156,7 @@ Suggested order for the rest of stage 2: a check against a known tank farm, pipe
 - Fire protection assumes one major fire, straight-line monitor throw and no obstructions. Spray, sprinkler and foam piping beyond the control valve uses fixed pressure allowances and is not clash-checked. Radiant heat, dispersion, explosion loads and drainage of fire water are not calculated.
 - Fluorine-free foams can need higher rates than the NFPA 11 minimum. The product listing decides.
 - Relief loads use normal flows, a design-pressure limit for battery-limit sources unless one is entered, and simplified properties. Two-phase areas leave out flashing. Runaway reaction needs test data entered by the user. Inlet pressure loss, outlet velocity and reaction force are not checked.
+- In 3D, equipment is dragged on the ground plane; elevation and rotation are typed. Pipes, tees and battery limits follow the routing or are edited in their panels.
 - P&ID layout is automatic: items move along and between lines, but bubbles and lines are not placed freely.
 - Layout checks cover overlap, access and tank spacing, not other fire and explosion distances.
 - Tank nozzles other than line connections are quantities by usual practice. Wind girders, anchorage, roof plates and floating roof buoyancy are not calculated, and tanks above 61 m diameter need the variable-design-point method. Bund volume leaves out rain, fire water and earth slopes.

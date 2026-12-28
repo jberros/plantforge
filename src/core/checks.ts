@@ -1,4 +1,5 @@
 /** Consistency checks across the model. */
+import { bodies } from './place';
 import type { Project } from './types';
 import { isIsland, isNode, isTank } from './types';
 import { CATALOG } from './catalog';
@@ -63,7 +64,7 @@ export function checks(p: Project, withPiping = true): Issue[] {
   const majors = r.equipment.filter(e => !isNode(e.type));
   for (let i = 0; i < majors.length; i++) for (let j = i + 1; j < majors.length; j++) {
     const a = majors[i], b = majors[j]; let min = Infinity, over = false;
-    for (const x of a.boxes) for (const y of b.boxes) { const dx = Math.max(0, x.min[0] - y.max[0], y.min[0] - x.max[0]), dy = Math.max(0, x.min[1] - y.max[1], y.min[1] - x.max[1]), dz = Math.max(0, x.min[2] - y.max[2], y.min[2] - x.max[2]); min = Math.min(min, Math.hypot(dx, dy)); if (!dx && !dy && !dz) over = true; }
+    for (const x of bodies(a)) for (const y of bodies(b)) { const dx = Math.max(0, x.min[0] - y.max[0], y.min[0] - x.max[0]), dy = Math.max(0, x.min[1] - y.max[1], y.min[1] - x.max[1]), dz = Math.max(0, x.min[2] - y.max[2], y.min[2] - x.max[2]); min = Math.min(min, Math.hypot(dx, dy)); if (!dx && !dy && !dz) over = true; }
     if (over) add('error', 'Layout', `${a.tag} / ${b.tag}`, 'Equipment envelopes overlap');
     else if (min < access && Math.abs(a.el - b.el) < 1) add('warning', 'Layout', `${a.tag} / ${b.tag}`, `Clear distance ${min.toFixed(1)} m is below ${access} m access`);
   }

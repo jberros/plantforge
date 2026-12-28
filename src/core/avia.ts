@@ -159,7 +159,9 @@ export function recovery(p: Project): Recovery[] {
 /** Fuelling vehicles for the busiest hour, one spare each */
 export function fleet(p: Project) {
   const h = hydrant(p), c = p.avia?.fleet ?? {}, need = h ? h.bays.filter(b => h.busy.includes(b.stand.name)).reduce((s, b) => s + Math.min(b.pits.length, Math.ceil(b.flow / 2400)), 0) : 0, per = h ? Math.max(...h.wet.map(b => b.flow / Math.min(b.pits.length, Math.ceil(b.flow / 2400)))) : 0, load = resolve(p).equipment.filter(e => e.type === 'load');
-  return { need, dispensers: c.dispensers ?? (need ? need + 1 : 0), per, refuellers: c.refuellers ?? (load.some(e => gradeOf(p, e.id) === 'jet') ? Math.max(2, Math.ceil((h ? h.bays.length - h.wet.length : 0) / 5) + 1) : 0), avgas: c.avgas ?? (load.some(e => gradeOf(p, e.id) === 'avgas') ? 1 : 0), short: need > (c.dispensers ?? Infinity) };
+  // Stands without pits: at the peak each aircraft has its own truck
+  const pk = p.avia?.hydrant?.peak, trucks = h ? (Object.keys(PLANE) as StandCode[]).reduce((s, k) => { const all = h.bays.filter(b => b.stand.code === k), dry = all.filter(b => !b.pits.length).length; return s + (pk?.[k] === undefined ? Math.ceil(dry / 5) : Math.min(dry, Math.max(0, pk[k] - (all.length - dry)))); }, 0) : 0;
+  return { trucks, need, dispensers: c.dispensers ?? (need ? need + 1 : 0), per, refuellers: c.refuellers ?? (load.some(e => gradeOf(p, e.id) === 'jet') ? Math.max(2, trucks + 1) : 0), avgas: c.avgas ?? (load.some(e => gradeOf(p, e.id) === 'avgas') ? 1 : 0), short: need > (c.dispensers ?? Infinity), shortTrucks: trucks > (c.refuellers ?? Infinity) };
 }
 export function auxiliaries(p: Project): Aux[] {
   if (!isAviation(p)) return []; const o: Aux[] = [], h = hydrant(p), rv = recovery(p), v = fleet(p), add = (group: Aux['group'], tag: string, what: string, qty: number, size: string, spec: string, grade?: Grade, motor?: number) => { if (qty) o.push({ group, tag, what, qty, size, spec, ...(grade && { grade }), ...(motor && { motor }) }); };
@@ -204,7 +206,7 @@ export function aviaChecks(p: Project): AviaIssue[] {
     if (h.toBldg < rule(p, 'av.bldg')) add('warning', 'Hydrant system', `A pit is ${f(h.toBldg)} m from the terminal building; ${f(rule(p, 'av.bldg'))} m is wanted`); if (lineGrade(h.line) === 'avgas') add('error', 'Hydrant system', 'Hydrants are for Jet A-1 only');
     const names = h.bays.map(b => b.stand.name); if (new Set(names).size < names.length) add('error', 'Hydrant system', 'Two stands have the same name');
     const site = grow(h.edge, 0), hit = r.equipment.filter(e => e.boxes.some(b => b.min[0] < site.x1 && b.max[0] > site.x0 && b.min[1] < site.y1 && b.max[1] > site.y0)); if (hit.length) add('error', 'Hydrant system', `The apron covers ${hit.map(e => e.tag).join(', ')}. Move the apron`);
-    if (fleet(p).short) add('warning', 'Vehicles', `${fleet(p).need} dispensers are needed when ${h.together} stands fuel together`);
+    if (fleet(p).short) add('warning', 'Vehicles', `${fleet(p).need} dispensers are needed when ${h.together} stands fuel together`); if (fleet(p).shortTrucks) add('warning', 'Vehicles', `${fleet(p).trucks} refuelling trucks are needed at the peak for the stands without pits`);
   }
   for (const e of r.equipment) { const g = new Set(r.lines.filter(l => l.from.eq === e.id || l.to.eq === e.id).map(lineGrade).filter(Boolean)); if (g.size > 1) add('error', e.tag, 'Jet fuel and Avgas meet here. Keep the grades in separate systems'); }
   for (const q of relaxation(p)) if (q.time < q.need - 0.05) add('warning', q.filter.tag, `Fuel reaches ${q.to} ${f(q.time)} s after this filter; ${f(q.need)} s is wanted to lose static charge. Add a relaxation chamber of ${f(Math.ceil(((q.filter.dims.relax ?? 0) + q.more) * 10) / 10)} m3 or a longer pipe`);

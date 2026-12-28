@@ -71,11 +71,15 @@ An aviation fuel project has everything above, plus:
 - a first estimate of pressure surge, the static relaxation time after each filter, settling time and days of stock
 - dispensers, refuelling trucks, test rig and laboratory, emergency shutdown, stand equipment and the airport fire category
 
-A stand with no pit is fuelled by truck and left off the ring; turboprop stands start that way. The peak is set by aircraft size, for example four medium and two wide-body stands together.
+A stand with no pit is fuelled by truck and left off the ring; turboprop stands start that way. The peak is set by aircraft size. The sample takes half of each size together, which also sets the number of refuelling trucks.
 
 Stand widths, pit positions and flows start from the largest aircraft of each ICAO code letter. Agree them with the airport. A transient study must confirm the surge estimate, and the operator's quality manual takes precedence over the plan the app writes.
 
 The two starting projects are also in [`projects`](projects), to open with **Project > Open project file**.
+
+## Moving equipment in 3D
+
+Tap an item in the 3D model, then drag it or one of its arrows. **Zoom to item** helps on a large site. It lands on half metres or in line with a neighbour, and a label shows the coordinates and warns about overlaps, access, bunds, the pipe rack and the apron. When you let go, the pipes are routed again and every drawing, list and calculation follows. **What changed** lists the documents that are now different, and any new warning. Undo puts it back; Escape stops a drag.
 
 ## Fine tuning isometrics and material
 

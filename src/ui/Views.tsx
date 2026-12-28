@@ -18,6 +18,7 @@ import { commit, toast } from './store';
 import { SheetView } from './SheetView';
 import { Exports } from './Exports';
 import { Num, Pick, Text } from './fields';
+import { showDoc } from './show';
 import type { Go } from './App';
 import { saveFile } from './save';
 
@@ -73,7 +74,7 @@ const STATUS: DocStatus[] = ['Not started', 'In progress', 'IDC', 'IFR', 'IFA', 
 export function Register({ p, go }: { p: Project; go: Go }) {
   const [q, setQ] = useState(''), [disc, setDisc] = useState(''), all = inPhase(p), items = all.filter(i => (!disc || i.type.disc === disc) && (!q || `${i.number} ${i.title}`.toLowerCase().includes(q.toLowerCase())));
   const set = (key: string, o: Partial<(typeof all)[number]['control']>) => { const c = all.find(i => i.key === key)!.control; commit(patchProject(p, { docs: { ...p.docs, [key]: { ...c, date: new Date().toLocaleDateString('sv-SE'), ...o } } })); };
-  const show = (i: (typeof all)[number]) => { const k = i.type.key; if (k === 'PFD') go('pfd'); else if (k === 'PLOT') go('layout'); else if (k === 'M3D') go('model'); else if (k === 'PID') go('pid'); else if (k === 'RELIEF') go('relief'); else if (['FPL', 'FGL', 'FWP', 'FWR', 'FFP'].includes(k)) go('fire'); else if (k === 'HAC' || k === 'HACS') go('areas'); else if (k === 'TKF' || k === 'TKG') go('tanks'); else if (['AHL', 'AHP', 'AHT', 'AVP'].includes(k)) go('apron'); else if (k === 'REV') go('reviews'); else if (k === 'ISO') go('iso'); else go('docs', undefined, i.key); };
+  const show = (i: (typeof all)[number]) => showDoc(go, i);
   const count = (s: string) => DOC_TYPES.filter(d => typeInPhase(p, d) && d.source === s).length;
   return <div className="page wide"><h1>Document register</h1><p>{all.length} documents for {p.phase}. The app issues {count('generated')} document types, gives a first draft of {count('starter')}, and tracks {count('external')} that are prepared elsewhere.</p>
     <div className="row"><Pick bare label="Project phase" value={p.phase} options={PHASES.map(q => q.id)} onChange={v => commit(patchProject(p, { phase: v }))} /><Pick bare label="Discipline" value={disc} options={[['', 'All disciplines'], ...[...new Set(all.map(i => i.type.disc))].map(d => [d, d] as [string, string])]} onChange={v => setDisc(v as Discipline | '')} /><input type="search" placeholder="Search number or title" aria-label="Search documents" value={q} onChange={e => setQ(e.target.value)} /><Exports p={p} k="MDR" /></div>
