@@ -2,11 +2,11 @@
 
 export type EqType =
   | 'bl_in' | 'bl_out' | 'tee' | 'vessel_v' | 'vessel_h' | 'column' | 'tank' | 'pump'
-  | 'compressor' | 'hx' | 'aircooler' | 'heater' | 'reactor' | 'filter';
+  | 'compressor' | 'hx' | 'aircooler' | 'heater' | 'reactor' | 'filter' | 'tank_h' | 'load' | 'unload';
 
 export type Phase = 'L' | 'V' | 'M';
-export type ProjectPhase = 'Concept' | 'APS' | 'APD' | 'FEED' | 'EPC' | 'EPCm';
-export type Industry = 'Oil & Gas' | 'Petrochemicals' | 'Chemicals';
+export type ProjectPhase = 'Concept' | 'Preliminary Design' | 'Detailed Preliminary Design' | 'FEED' | 'EPC' | 'EPCm';
+export type Industry = 'Oil & Gas' | 'Petrochemicals' | 'Chemicals' | 'Aviation fuel';
 export type Vec3 = [number, number, number];
 
 /** Numeric parameters the user has fixed. Anything absent is sized by the app. */
@@ -134,6 +134,19 @@ export interface Review { id: string; phase: ProjectPhase; kind: 'progress' | 'f
 export interface HacRadii { vessel: number; pump: [number, number, number]; grade: [number, number, number]; light: [number, number, number]; lightUp: [number, number, number]; vent1: number; vent2: number; shell: number; joint: number; jointLight: number }
 export interface HacConfig { radii?: Partial<HacRadii>; /** Release size per pump or compressor, 0 low to 2 high */ mag?: Record<string, 0 | 1 | 2> }
 
+/** Aircraft size by ICAO code letter */
+export type StandCode = 'C' | 'D' | 'E' | 'F';
+export interface Stand { id: string; name: string; code: StandCode; /** hydrant pits */ pits?: number; /** fuelling flow of the whole stand, L/min */ flow?: number }
+/** Apron hydrant system. Stands run from west to east with the aircraft nose to the north. */
+export interface HydrantConfig {
+  /** Outgoing battery limit that feeds it */ source: string;
+  /** West end and south edge of the apron, m */ e: number; n: number;
+  stands: Stand[];
+  /** Stands fuelled at the same time */ together?: number;
+  /** Main size, NPS */ nps?: number;
+}
+export interface AviaConfig { /** Average sales, m3 a day */ daily?: { jet?: number; avgas?: number }; hydrant?: HydrantConfig; /** Vehicles owned */ fleet?: { dispensers?: number; refuellers?: number; avgas?: number } }
+
 export interface Rack { e0: number; e1: number; n: number; width: number; el: number }
 
 export interface Basis {
@@ -159,6 +172,7 @@ export interface Project {
   hac?: HacConfig;
   farm?: FarmConfig;
   rules?: RuleSet;
+  avia?: AviaConfig;
   iso?: Record<string, IsoEdit>;
   reviews?: Review[];
   /** Documents added to or left out of a phase */ scope?: Partial<Record<ProjectPhase, { add: string[]; drop: string[] }>>;
@@ -166,4 +180,10 @@ export interface Project {
   updated: string;
 }
 
+/** Atmospheric storage, standing or lying */
+export const isTank = (t: EqType) => t === 'tank' || t === 'tank_h';
+/** Road tanker bays */
+export const isIsland = (t: EqType) => t === 'load' || t === 'unload';
+/** Lowest liquid level in a road tanker above the paving, m */
+export const TANKER = 1.2;
 export const isNode = (t: EqType) => t === 'bl_in' || t === 'bl_out' || t === 'tee';

@@ -1,11 +1,13 @@
 /** Adds valves, instruments, control loops and trips to the process model, following common P&ID practice.
  *  Everything created here is flagged `auto`; entries the user adds or edits are kept when the rules run again. */
 import type { Equipment, Instrument, ItemKind, Line, LineItem, Project } from './types';
+import { isIsland, isTank } from './types';
 import { fluid } from './data';
-import { isVessel } from './catalog';
+import { filterKind, isVessel } from './catalog';
 import { resolve } from './resolve';
 import { exchangerNeeds } from './relief';
 import { roofOf } from './tankfarm';
+import { gradeOf } from './hazard';
 
 export function applyRules(p: Project): Project {
   const lines: Line[] = p.lines.map(l => ({ ...l, items: l.items.filter(i => !i.auto) }));
@@ -118,18 +120,30 @@ export function applyRules(p: Project): Project {
       const t = trip('TZT', `${e.tag} discharge temperature, safety`); add('TZAHH', t, 'sis', onEq(e), `${e.tag} high-high discharge temperature`);
       const v = trip('VT', `${e.tag} vibration`); add('VZAHH', v, 'sis', onEq(e), `${e.tag} high-high vibration`);
     }
-    if (e.type === 'tank') {
+    if (isTank(e.type)) {
       // Tanks that share a header each get their own shutdown valves
       for (const l of ins(e.id)) { if (eq.get(l.from.eq)?.type === 'tee') item(l, 'sdv', 'to'); item(l, 'gate', 'to'); }
       for (const l of outs(e.id)) { item(l, 'gate', 'from'); if (eq.get(l.to.eq)?.type === 'tee') item(l, 'sdv', 'from'); }
       const t = nextLoop(); add('LT', t, 'field', onEq(e), `${e.tag} level`); add('LI', t, 'dcs', onEq(e), `${e.tag} level`);
       const z = trip('LZT', `${e.tag} level, safety`); add('LZAHH', z, 'sis', onEq(e), `${e.tag} high-high level`); add('LZALL', z, 'sis', onEq(e), `${e.tag} low-low level`);
       if (!roofOf(e)) { add('PVRV', nextLoop(), 'local', onEq(e), `${e.tag} pressure / vacuum relief`); add('ERV', nextLoop(), 'local', onEq(e), `${e.tag} emergency venting`); }
+      if (e.type === 'tank_h') { const s = nextLoop(); add('LST', s, 'field', onEq(e), `${e.tag} space between the walls`); add('LAH', s, 'dcs', onEq(e), `${e.tag} space between the walls, leak`); }
+      else if (gradeOf(p, e.id) === 'jet') add('ZI', nextLoop(), 'local', onEq(e), `${e.tag} floating suction position`);
     }
     if (e.type === 'filter') {
       for (const l of ins(e.id)) item(l, 'gate', 'to');
       for (const l of outs(e.id)) item(l, 'gate', 'from');
       const t = nextLoop(); add('PDT', t, 'field', onEq(e), `${e.tag} differential pressure`); add('PDI', t, 'dcs', onEq(e), `${e.tag} differential pressure`);
+      if (filterKind(e)) { for (const l of ins(e.id)) add('SP', nextLoop(), 'local', onLine(l), `${e.tag} inlet sample point`); for (const l of outs(e.id)) add('SP', nextLoop(), 'local', onLine(l), `${e.tag} outlet sample point`); }
+      if (filterKind(e) === 2) { const w = trip('LZT', `${e.tag} water in the sump, safety`); add('LZAHH', w, 'sis', onEq(e), `${e.tag} high water in the sump`); for (const l of outs(e.id)) item(l, 'sdv', 'from'); }
+    }
+    if (isIsland(e.type)) {
+      const load = e.type === 'load';
+      for (const l of ins(e.id)) { item(l, 'gate', 'to'); item(l, 'sdv', 'to'); const f = nextLoop(); item(l, 'fe', 'to', { loop: f }); add('FT', f, 'field', onLine(l), `${e.tag} volume loaded`); add('FQI', f, 'dcs', onLine(l), `${e.tag} volume loaded, preset`); }
+      for (const l of outs(e.id)) { item(l, 'gate', 'from'); item(l, 'check', 'from'); item(l, 'strainer', 'from'); item(l, 'sdv', 'from'); }
+      const h = trip('HS', `${e.tag} deadman handle and emergency stop`); add('HZA', h, 'sis', onEq(e), `${e.tag} deadman released or emergency stop`);
+      const g = trip('XZT', `${e.tag} earthing clamp`); add('XZA', g, 'sis', onEq(e), `${e.tag} earthing not proved`);
+      if (load) { const o = trip('LZT', `${e.tag} tanker overfill sensor`); add('LZAHH', o, 'sis', onEq(e), `${e.tag} tanker compartment full`); }
     }
   }
   const q = { ...p, lines, instruments: inst };
@@ -153,15 +167,16 @@ export function trips(p: Project): Trip[] {
     const e = eq.get(c.on.id); const ef: string[] = [];
     if (!e) return { cause: c, effects: ef };
     const near = (d: 'to' | 'from') => p.lines.filter(l => l[d].eq === e.id).flatMap(l => l.items.filter(i => i.kind === 'sdv' && i.side === d).map(i => `Close ${i.tag}`));
-    if (c.fn === 'LZAHH') { const own = e.type === 'tank' ? near('to') : []; ef.push(...(own.length ? own : upstreamSdv(e.id))); down(e.id).filter(x => x.type === 'compressor').forEach(x => ef.push(`Stop ${x.tag}`)); }
+    if (c.fn === 'LZAHH') { const own = isTank(e.type) || e.type === 'load' ? near('to') : e.type === 'filter' ? near('from') : []; ef.push(...(own.length ? own : upstreamSdv(e.id))); down(e.id).filter(x => x.type === 'compressor').forEach(x => ef.push(`Stop ${x.tag}`)); }
     else if (c.fn === 'LZALL') {
-      if (e.type === 'tank') ef.push(...near('from'));
+      if (isTank(e.type)) ef.push(...near('from'));
       down(e.id).filter(x => x.type === 'pump').forEach(x => ef.push(`Stop ${x.tag}${x.spared ? 'A/B' : ''}`));
       if (e.type === 'column') ef.push(...heat.filter(h => p.lines.some(l => l.items.some(i => h.endsWith(i.tag)) && down(e.id).some(x => x.id === l.to.eq))));
       p.lines.filter(l => l.from.eq === e.id && eq.get(l.to.eq)?.type !== 'pump').flatMap(l => l.items.filter(i => i.kind === 'cv' && i.tag.startsWith('LV'))).forEach(i => ef.push(`Close ${i.tag}`));
     } else if (c.fn === 'PZAHH' && e.type !== 'compressor') ef.push(...upstreamSdv(e.id), ...(e.type === 'column' ? heat : []));
     else if (c.fn === 'TZAHH' && e.type === 'reactor') ef.push(...upstreamSdv(e.id));
     else if (e.type === 'heater') ef.push(...p.lines.filter(l => l.to.eq === e.id && l.to.port === 'fuel').flatMap(l => l.items.filter(i => i.kind === 'sdv').map(i => `Close ${i.tag}`)));
+    else if (c.fn === 'HZA' || c.fn === 'XZA') ef.push(...near('to'), ...near('from'), ...p.lines.filter(l => l.from.eq === e.id && eq.get(l.to.eq)?.type === 'pump').map(l => `Stop ${eq.get(l.to.eq)!.tag}${eq.get(l.to.eq)!.spared ? 'A/B' : ''}`));
     if (e.type === 'compressor') ef.push(`Stop ${e.tag}`, ...p.lines.filter(l => l.from.eq === e.id || l.to.eq === e.id).flatMap(l => l.items.filter(i => i.kind === 'sdv').map(i => `Close ${i.tag}`)));
     return { cause: c, effects: [...new Set(ef)] };
   });

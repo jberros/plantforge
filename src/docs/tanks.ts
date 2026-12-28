@@ -3,7 +3,7 @@ import type { Project } from '../core/types';
 import { bunds, courses, roofFacts, roofName, setbacks, spacing, tankNozzles, tanksOf } from '../core/tankfarm';
 import { fire } from '../core/fire';
 import { RULES, rule, ruleName } from '../core/ruleset';
-import { changes, lastIssue, phaseName } from '../core/review';
+import { changes, lastIssue, phaseLabel } from '../core/review';
 import { sig as f } from '../core/calc';
 import { h, kv, note, para, table, ul, type Block, type Doc } from './doc';
 import { docItem } from './register';
@@ -23,7 +23,7 @@ export const rulesDoc = (p: Project): Doc => ({ key: 'RUL', title: 'Design rules
 export function reviewRecord(p: Project): Doc {
   const b: Block[] = [], all = p.reviews ?? [], name = (k: string) => k ? docItem(p, k)?.title ?? k : 'General';
   b.push(table(['Phase', 'Review', 'Date', 'Type', 'Comments', 'Open', 'Decision', 'By'], all.map(r => [r.phase, r.title, r.date, r.kind === 'final' ? 'Final, for approval' : 'During the phase', r.comments.length, r.comments.filter(c => c.status !== 'Closed').length, r.decision ?? '-', r.decidedBy ? `${r.decidedBy}, ${r.decidedOn}` : '-']), 'Reviews')); if (!all.length) b.push(para('No review has been held yet.'));
-  for (const r of all) { b.push(h(`${r.title}, ${r.date}`), kv([['Phase', `${r.phase}, ${phaseName(r.phase)}`], ['Present', r.people || '-'], ['Documents issued', r.snap ? r.snap.on : 'Not issued'], ...(r.decision ? [['Decision', `${r.decision}, ${r.decidedBy}, ${r.decidedOn}`] as [string, string]] : [])])); if (r.comments.length) b.push(table(['No', 'Document', 'Comment', 'By', 'Action by', 'Due', 'Answer', 'Status'], r.comments.map(c => [c.no, name(c.doc), c.text, c.by || '-', c.owner || '-', c.due || '-', c.reply || '-', c.status]), 'Comments')); }
+  for (const r of all) { b.push(h(`${r.title}, ${r.date}`), kv([['Phase', phaseLabel(r.phase)], ['Present', r.people || '-'], ['Documents issued', r.snap ? r.snap.on : 'Not issued'], ...(r.decision ? [['Decision', `${r.decision}, ${r.decidedBy}, ${r.decidedOn}`] as [string, string]] : [])])); if (r.comments.length) b.push(table(['No', 'Document', 'Comment', 'By', 'Action by', 'Due', 'Answer', 'Status'], r.comments.map(c => [c.no, name(c.doc), c.text, c.by || '-', c.owner || '-', c.due || '-', c.reply || '-', c.status]), 'Comments')); }
   const last = lastIssue(p); if (last?.snap) { const c = changes(p, last.snap); b.push(h(`Changes since ${last.title}`)); b.push(c.length ? table(['Group', 'Item', 'Was', 'Now'], c.map(q => [q.group, q.what, q.was, q.now])) : para('Nothing has changed since the documents were issued.')); }
   return { key: 'REV', title: 'Design review record', landscape: true, blocks: b };
 }

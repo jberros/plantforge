@@ -1,5 +1,6 @@
 /** Hazardous area classification: sources of release, zone volumes, gas group, temperature class and what they mean for equipment.
  *  Distances are typical industry values and can all be changed. The area classification team confirms them. */
+import { isIsland } from './types';
 import type { HacRadii, Project, Vec3 } from './types';
 import { resolve, type REq, type RLine } from './resolve';
 import { fire, streamHazard, type Rect } from './fire';
@@ -19,7 +20,7 @@ export interface ExItem { tag: string; what: string; count: number; zone: Zone |
 export interface Hac { r: HacRadii; sources: Source[]; volumes: Volume[]; substances: Substance[]; group: Substance['group']; tclass: Substance['t']; extent: Rect | null; items: ExItem[]; issues: { level: 'warning' | 'info'; subject: string; text: string }[] }
 
 /** Gas group and temperature class by component name (values as listed in ISO/IEC 80079-20-1 and makers' tables) */
-const TABLE: [RegExp, Substance['group'], Substance['t']][] = [[/hydrogen sul|h2s/i, 'IIB', 'T3'], [/^hydrogen$|\bh2\b/i, 'IIC', 'T1'], [/acetylene/i, 'IIC', 'T2'], [/diethyl ether/i, 'IIB', 'T4'], [/acetaldehyde/i, 'IIA', 'T4'], [/ethylene oxide/i, 'IIB', 'T2'], [/ethylene glycol/i, 'IIB', 'T2'], [/ethylene/i, 'IIB', 'T2'], [/propylene/i, 'IIA', 'T2'], [/butadiene/i, 'IIB', 'T2'], [/carbon monoxide/i, 'IIB', 'T1'], [/ethanol/i, 'IIB', 'T2'], [/methanol|propanol/i, 'IIA', 'T2'], [/ethylbenzene/i, 'IIA', 'T2'], [/benzene|toluene|xylene|styrene|cumene|phenol|acetone|ammonia|acetic/i, 'IIA', 'T1'], [/light gas|natural gas|methane|fuel gas|ethane/i, 'IIA', 'T1'], [/propane|butane|lpg/i, 'IIA', 'T2'], [/crude|oil|c5|naphtha|gasoline|condensate|kerosene|diesel|pentane|hexane|heptane|octane|jet/i, 'IIA', 'T3']];
+const TABLE: [RegExp, Substance['group'], Substance['t']][] = [[/hydrogen sul|h2s/i, 'IIB', 'T3'], [/^hydrogen$|\bh2\b/i, 'IIC', 'T1'], [/acetylene/i, 'IIC', 'T2'], [/diethyl ether/i, 'IIB', 'T4'], [/acetaldehyde/i, 'IIA', 'T4'], [/ethylene oxide/i, 'IIB', 'T2'], [/ethylene glycol/i, 'IIB', 'T2'], [/ethylene/i, 'IIB', 'T2'], [/propylene/i, 'IIA', 'T2'], [/butadiene/i, 'IIB', 'T2'], [/carbon monoxide/i, 'IIB', 'T1'], [/ethanol/i, 'IIB', 'T2'], [/methanol|propanol/i, 'IIA', 'T2'], [/ethylbenzene/i, 'IIA', 'T2'], [/benzene|toluene|xylene|styrene|cumene|phenol|acetone|ammonia|acetic/i, 'IIA', 'T1'], [/light gas|natural gas|methane|fuel gas|ethane/i, 'IIA', 'T1'], [/propane|butane|lpg/i, 'IIA', 'T2'], [/crude|oil|c5|naphtha|gasoline|avgas|condensate|kerosene|diesel|pentane|hexane|heptane|octane|jet/i, 'IIA', 'T3']];
 export const substance = (name: string): Substance => { const q = TABLE.find(x => x[0].test(name)); return q ? { name, group: q[1], t: q[2], known: true } : { name, group: 'IIB', t: 'T3', known: false }; };
 export const T_LIMIT: Record<string, number> = { T1: 450, T2: 300, T3: 200, T4: 135 };
 const worst = <T extends string>(l: T[], none: T) => l.reduce((a, b) => b > a ? b : a, none);
@@ -83,6 +84,12 @@ function build(p: Project): Hac {
       const what = `${e.type === 'pump' ? 'Shaft seals' : 'Seals and valves'}, flanges, vents and drains`;
       if (light) src({ ...common, what, grade: 'Secondary', mag: m, zones: `Zone 2, ${f(R.light[m])} m around, ${f(R.lightUp[m])} m above`, basis: 'Outdoor source, lighter than air' }, { zone: 2, base, z0: e.el, z1: top, r: R.light[m], up: R.lightUp[m], down: true });
       else src({ ...common, what, grade: 'Secondary', mag: m, zones: `Zone 2, ${f(R.pump[m])} m around, ${f(Math.min(R.pump[m], HIGH))} m above${R.grade[m] > R.pump[m] ? `; at grade ${f(R.grade[m])} m, ${GRADE_H} m high` : ''}`, basis: 'Outdoor source, heavier than air' }, { zone: 2, base, z0: e.el, z1: top, r: R.pump[m], up: Math.min(R.pump[m], HIGH), down: true }, ...(R.grade[m] > R.pump[m] ? [{ zone: 2 as const, base, z0: 0, z1: GRADE_H, r: R.grade[m], up: 0, down: false, flat: true }] : []));
+    } else if (e.type === 'tank_h') {
+      const { D, h0 } = e.dims, vz = e.el + h0 + D + 2.5; src({ ...common, what: 'Vapour space above the liquid', grade: 'Continuous', mag: null, zones: 'Zone 0 inside', basis: 'Horizontal tank' }, { zone: 0, base, z0: e.el + h0, z1: e.el + h0 + D, r: 0, up: 0, down: false });
+      src({ ...common, what: 'Vent pipe', at: [e.e, e.n, vz], grade: 'Primary', mag: null, zones: `Zone 1, ${f(R.vent1)} m; Zone 2, ${f(R.vent2)} m`, basis: 'Horizontal tank vent' }, { zone: 1, base: { c: [e.e, e.n], R: 0 }, z0: vz, z1: vz, r: R.vent1, up: R.vent1, down: false }, { zone: 2, base: { c: [e.e, e.n], R: 0 }, z0: vz, z1: vz, r: R.vent2, up: R.vent2, down: false });
+      src({ ...common, what: 'Fittings on the tank', grade: 'Secondary', mag: null, zones: `Zone 2, ${f(R.vessel)} m around, down to grade`, basis: 'Horizontal tank' }, { zone: 2, base, z0: e.el, z1: top, r: R.vessel, up: R.vessel, down: true });
+    } else if (isIsland(e.type)) {
+      const c: [number, number] = [e.e, e.n]; src({ ...common, what: 'Hose couplings and tanker vents', grade: 'Primary', mag: null, zones: `Zone 1, ${f(R.vent1)} m around the couplings; Zone 2, the bays and ${f(R.vessel)} m around`, basis: 'Outdoor tanker bay' }, { zone: 1, base: { c, R: 1.5 }, z0: 0.6, z1: 1.2, r: R.vent1, up: R.vent1, down: true }, { zone: 2, base, z0: 0, z1: 4.5, r: R.vessel, up: R.vessel, down: true });
     } else src({ ...common, what: 'Flanges, instrument connections, vents and drains', grade: 'Secondary', mag: null, zones: `Zone 2, ${f(R.vessel)} m around${light ? '' : ', down to grade'}`, basis: 'Outdoor process vessel or exchanger' }, { zone: 2, base, z0: e.el, z1: top, r: R.vessel, up: R.vessel, down: !light || e.el < R.vessel });
   }
   // Valves and flanged joints on flammable lines

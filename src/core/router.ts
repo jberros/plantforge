@@ -38,6 +38,10 @@ export function route(a: Vec3, da: Vec3 | null, b: Vec3, db: Vec3 | null, boxes:
     for (const x of boxes) if (hi[0] > x.min[0] + EPS && lo[0] < x.max[0] - EPS && hi[1] > x.min[1] + EPS && lo[1] < x.max[1] - EPS && hi[2] > x.min[2] + EPS && lo[2] < x.max[2] - EPS) return true;
     return false;
   };
+  // Each step between two grid points is looked at from several directions; its obstacles are checked once
+  const wall = new Uint8Array(N * 3), extra = o.conflict ? new Float64Array(N * 3) : null;
+  const shut = (x: number, p: Vec3, q: Vec3) => { if (!wall[x]) wall[x] = blocked(p, q) ? 2 : 1; return (wall[x] & 3) === 2; };
+  const meets = (x: number, p: Vec3, q: Vec3) => { if (!(wall[x] & 4)) { wall[x] |= 4; extra![x] = o.conflict!(p, q); } return extra![x]; };
   const heap = new Heap();
   const d0 = da ? dirIndex(da) : -1, d1 = db ? dirIndex([-db[0], -db[1], -db[2]] as Vec3) : -1;
   for (let d = 0; d < 6; d++) if (d0 < 0 ? !o.forbidA?.has(d) : d === d0) { g[S * 6 + d] = 0; heap.push(h(a), S * 6 + d); }
@@ -56,10 +60,10 @@ export function route(a: Vec3, da: Vec3 | null, b: Vec3, db: Vec3 | null, boxes:
       const D = DIRS[e], i2 = i + D[0], j2 = j + D[1], k2 = k + D[2];
       if (i2 < 0 || j2 < 0 || k2 < 0 || i2 >= nx || j2 >= ny || k2 >= nz) continue;
       const m = id(i2, j2, k2), st = m * 6 + e; if (done[st]) continue;
-      const q = pos(m); if (blocked(p, q)) continue;
+      const q = pos(m), x = Math.min(n, m) * 3 + (e >> 1); if (shut(x, p, q)) continue;
       const len = Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]);
       let c = len * (o.weight?.(p, q) ?? 1) + (e !== d ? o.bend : 0) + (m === T && d1 >= 0 && e !== d1 ? o.bend : 0);
-      if (o.conflict) { const x = o.conflict(p, q); if (x === Infinity) continue; c += x; }
+      if (extra) { const y = meets(x, p, q); if (y === Infinity) continue; c += y; }
       const ng = g[s] + c; if (ng < g[st] - 1e-9) { if (m === T && d1 >= 0 && e === (d1 ^ 1)) continue; g[st] = ng; prev[st] = s; heap.push(ng + h(q), st); }
     }
   }

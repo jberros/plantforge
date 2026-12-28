@@ -1,6 +1,6 @@
 import type { Project, Vec3 } from '../core/types';
 import { isNode } from '../core/types';
-import { CATALOG, portAt, type Box } from '../core/catalog';
+import { CATALOG, portAt, type Box, filterKind } from '../core/catalog';
 import { resolve, rhoOf } from '../core/resolve';
 import { fluid } from '../core/data';
 import { sig } from '../core/calc';
@@ -64,7 +64,7 @@ export function pfd(p: Project, routes = pfdRoutes(p)): Sheet {
   }
   for (const e of p.equipment) {
     const q = pen.at(e.x, e.y), c = CATALOG[e.type];
-    drawEquipment(q, e.type, e.tag, r.eq.get(e.id)!.dims.roof);
+    drawEquipment(q, e.type, e.tag, r.eq.get(e.id)!.dims.roof, filterKind(e));
     if (e.type === 'bl_in' || e.type === 'bl_out') q.text(0, 10.5, e.service, 2.2, 'c', { bg: true });
     else if (e.type === 'column') q.text(-c.w / 2 - 3, -c.h / 2 + 10, e.tag, 3.4, 'r', { b: true, bg: true });
     else if (e.type === 'vessel_v') q.text(c.w / 2 + 2, 12, e.tag, 3.4, 'l', { b: true, bg: true });

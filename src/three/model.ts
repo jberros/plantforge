@@ -10,10 +10,11 @@ import { bunds } from '../core/tankfarm';
 import { fireExtents } from '../drawings/fire';
 import { fireModel } from './fire';
 import { zoneModel } from './zones';
+import { apronModel } from './apron';
 import { box, cyl } from './shapes';
 
 export const V3 = (v: Vec3) => new THREE.Vector3(v[0], v[2], -v[1]);
-export const LAYER_NAMES = ['Equipment', 'Piping', 'Structure', 'Fire', 'Zones', 'Civil'] as const;
+export const LAYER_NAMES = ['Equipment', 'Piping', 'Structure', 'Fire', 'Zones', 'Civil', 'Apron'] as const;
 export type LayerName = (typeof LAYER_NAMES)[number];
 
 const mat = (color: number, rough = 0.6, metal = 0.15, o: Partial<THREE.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...o });
@@ -47,7 +48,7 @@ export function buildModel(p: Project): THREE.Group {
   for (const run of pp.runs.values()) for (const g of legs(run)) L.Piping.add(pipe(g, M));
   if (p.lines.length) { const g = new THREE.Group(); g.name = 'Pipe rack'; for (const b of rackSteel(p)) box(g, b.max[0] - b.min[0], b.max[2] - b.min[2], b.max[1] - b.min[1], (b.min[0] + b.max[0]) / 2, (b.min[2] + b.max[2]) / 2, -(b.min[1] + b.max[1]) / 2, M.steel); L.Structure.add(g); }
   for (const b of bunds(p)) { const g = new THREE.Group(), q = b.rect, w = q.x1 - q.x0, h = q.y1 - q.y0, cx = (q.x0 + q.x1) / 2, cy = (q.y0 + q.y1) / 2; g.name = b.name; for (const [L0, W0, x, y] of [[w + 0.6, 0.3, cx, q.y0 - 0.15], [w + 0.6, 0.3, cx, q.y1 + 0.15], [0.3, h, q.x0 - 0.15, cy], [0.3, h, q.x1 + 0.15, cy]]) box(g, L0, b.wall + 0.2, W0, x, b.wall / 2 - 0.1, -y, M.concrete); const fl = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, h), M.concrete); fl.position.set(cx, -0.26, -cy); g.add(fl); L.Civil.add(g); }
-  L.Fire.add(fireModel(p)); L.Zones.add(zoneModel(p));
+  L.Fire.add(fireModel(p)); L.Zones.add(zoneModel(p)); if (p.avia?.hydrant) L.Apron.add(apronModel(p));
   const x = fireExtents(p), gnd = new THREE.Mesh(new THREE.BoxGeometry(x.e1 - x.e0, 0.1, x.n1 - x.n0), M.ground); gnd.position.set((x.e0 + x.e1) / 2, -0.32, -(x.n0 + x.n1) / 2); gnd.name = 'Paving'; L.Civil.add(gnd);
   return root;
 }
@@ -71,6 +72,8 @@ function tankBody(g: THREE.Group, e: REq, M: Mats) {
   const rail = new THREE.Mesh(new THREE.TorusGeometry(r + 0.9, 0.03, 6, 64), M.plat); rail.rotation.x = Math.PI / 2; rail.position.y = d.H + 0.1; g.add(rail);
   const drop = d.H - 0.5 - z - 0.3, run = Math.min(d.D * 0.8, Math.max(2, d.D * 0.55)), L = Math.hypot(drop, run), lad = box(g, L, 0.12, 0.8, -r + 0.6 + run / 2, z + 0.3 + drop / 2, 0, M.plat); lad.rotation.z = -Math.atan2(drop, run); cyl(g, 0.1, d.H - 0.3, r - 1.2, (d.H + 0.8) / 2 + 0.2, 1.5, M.dark, 'y', 0.1, 12);
 }
+/** Road tanker, 12 m long */
+function tanker(g: THREE.Object3D, x: number, z: number, M: Mats) { cyl(g, 1.05, 8.6, x + 1.4, 2, z, M.hx, 'x', 1.05, 24); box(g, 10.5, 0.25, 1.1, x + 0.3, 0.85, z, M.dark); box(g, 2, 2.2, 2.3, x - 4.7, 1.75, z, M.machine); for (const w of [-4.4, -2.2, 3.2, 4.5]) for (const s of [-1, 1]) cyl(g, 0.5, 0.3, x + w, 0.5, z + s * 1.05, M.dark, 'z', 0.5, 16); }
 /** Local frame: x along the equipment, y up, z = -across */
 function equipment(e: REq, M: Mats): THREE.Group {
   const g = new THREE.Group(), d = e.dims, r = d.D / 2;
@@ -90,6 +93,10 @@ function equipment(e: REq, M: Mats): THREE.Group {
     }
     case 'vessel_h': cyl(g, r, d.L, 0, d.h0 + r, 0, M.shell, 'x'); head(g, d.D, -d.L / 2, d.h0 + r, 0, 'left', M.shell); head(g, d.D, d.L / 2, d.h0 + r, 0, 'right', M.shell); for (const x of [-0.28 * d.L, 0.24 * d.L]) box(g, 0.3, d.h0 + r * 0.4, d.D * 0.85, x, (d.h0 + r * 0.4) / 2, 0, M.concrete); break;
     case 'tank': { tankBody(g, e, M); const pts: THREE.Vector3[] = []; for (let i = 0; i <= 24; i++) { const a = -0.4 - i / 24 * Math.min(4.5, d.H / (r * 0.7)); pts.push(new THREE.Vector3((r + 0.45) * Math.cos(a), i / 24 * d.H, (r + 0.45) * Math.sin(a))); } for (const o of [0, 1]) g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => q.clone().setY(q.y + o))), 48, o ? 0.03 : 0.08, 6), M.plat)); break; }
+    case 'tank_h': cyl(g, r, d.L, 0, d.h0 + r, 0, M.shell, 'x'); for (const s of [-1, 1]) { cyl(g, r * 0.985, 0.12, s * (d.L / 2 + 0.03), d.h0 + r, 0, M.hx, 'x'); } for (const x of [-0.28 * d.L, 0.24 * d.L]) box(g, 0.35, d.h0 + r * 0.4, d.D * 0.85, x, (d.h0 + r * 0.4) / 2, 0, M.concrete); cyl(g, 0.35, 0.25, 0.1 * d.L, d.h0 + d.D + 0.1, 0, M.dark); cyl(g, 0.04, 2.5, 0, d.h0 + d.D + 1.25, 0, M.shell); break;
+    case 'load': case 'unload': {
+      box(g, d.L, 0.15, d.W, 0, 0.02, 0, M.concrete); box(g, 4, 0.2, 1.3, 0, 0.18, 0, M.concrete); box(g, 1, 1.6, 0.7, -1, 1, 0, M.machine); cyl(g, 0.12, 1.9, 0.6, 1.2, 0, M.valve); cyl(g, 0.28, 0.9, 1.3, 1, 0, M.motor); box(g, d.L, 0.18, d.W, 0, 5.4, 0, M.plat); for (const x of [-0.42, 0.42]) for (const z of [-0.45, 0.45]) box(g, 0.22, 5.3, 0.22, x * d.L, 2.65, z * d.W, M.steel);
+      for (let i = 0; i < d.bays; i++) tanker(g, 0, (i % 2 ? -1 : 1) * (2.6 + Math.floor(i / 2) * 4.5), M); break; }
     case 'pump': box(g, 1.8, 0.2, 0.75, 0, 0.1, 0, M.concrete); cyl(g, 0.3, 0.3, -0.6, 0.85, 0, M.machine, 'x'); box(g, 0.35, 0.6, 0.35, -0.6, 0.45, 0, M.machine); cyl(g, 0.13, 0.5, -0.2, 0.85, 0, M.machine, 'x'); cyl(g, 0.24, 0.75, 0.45, 0.85, 0, M.motor, 'x'); box(g, 0.6, 0.42, 0.4, 0.45, 0.4, 0, M.motor); break;
     case 'compressor': box(g, d.L, 0.35, d.W, 0, 0.17, 0, M.concrete); cyl(g, 0.85, d.L * 0.5, -d.L * 0.12, 1.45, 0, M.machine, 'x'); box(g, d.L * 0.45, 0.8, 1.2, -d.L * 0.12, 0.7, 0, M.machine); cyl(g, 0.6, d.L * 0.28, d.L * 0.33, 1.45, 0, M.motor, 'x'); box(g, d.L * 0.25, 0.7, 1, d.L * 0.33, 0.7, 0, M.motor); for (const s of [-1, 1]) cyl(g, 0.22, 0.8, s * d.L / 4, 2.2, 0, M.machine); break;
     case 'hx': cyl(g, r, d.L, 0, d.h0 + r, 0, M.hx, 'x'); head(g, d.D, d.L / 2, d.h0 + r, 0, 'right', M.hx); cyl(g, r * 1.15, 0.12, -d.L / 2 + 0.75, d.h0 + r, 0, M.dark, 'x'); cyl(g, r * 1.15, 0.12, -d.L / 2, d.h0 + r, 0, M.dark, 'x'); for (const x of [-0.3 * d.L, 0.2 * d.L]) box(g, 0.25, d.h0 + r * 0.3, d.D * 0.8, x, (d.h0 + r * 0.3) / 2, 0, M.concrete); break;

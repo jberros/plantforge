@@ -1,7 +1,7 @@
 {
   "name": "plantforge",
-  "version": "0.5.0",
-  "description": "Model-driven engineering deliverables for Oil & Gas, Petrochemical and Chemical projects",
+  "version": "0.6.0",
+  "description": "Model-driven engineering deliverables for Oil & Gas, Petrochemical, Chemical and Aviation fuel projects",
   "private": true,
   "type": "module",
   "engines": {

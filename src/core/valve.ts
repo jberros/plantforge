@@ -3,6 +3,7 @@
 import type { LineItem, Project } from './types';
 import type { REq, RLine, Resolved } from './resolve';
 import { isVessel } from './catalog';
+import { TANKER, isTank } from './types';
 import { BODY_CV, NPS, od, wall } from './data';
 import * as C from './calc';
 
@@ -24,15 +25,15 @@ export interface Tools {
 }
 interface End { p: number | null; z: number; by: string; lines: RLine[]; drop: number; pump?: REq; suction?: number }
 export const DROP: Record<string, number> = { hx: 0.5, aircooler: 0.5, heater: 1, filter: 1, reactor: 0.5 };
-const side = (s: string) => s.slice(0, 2), lowLevel = (e: REq) => e.type === 'tank' ? e.el + (e.dims.hmin ?? 1) : e.type === 'vessel_h' ? e.el + e.dims.h0 + 0.2 * e.dims.D : e.el + (e.dims.h0 ?? 1) + 0.3;
+const side = (s: string) => s.slice(0, 2), lowLevel = (e: REq) => isTank(e.type) ? e.el + (e.dims.hmin ?? 1) : e.type === 'unload' ? e.el + TANKER : e.type === 'vessel_h' ? e.el + e.dims.h0 + 0.2 * e.dims.D : e.el + (e.dims.h0 ?? 1) + 0.3;
 const nozZ = (e: REq, l: RLine) => e.nozzles.find(n => n.line === l.id)?.pos[2] ?? e.el;
 const through = (e: REq, port: string) => ['hx', 'aircooler', 'heater', 'filter', 'tee'].includes(e.type) || e.type === 'reactor' && port.startsWith('j');
 /** Follow the pipe from the valve to the first place with a set pressure */
 function walk(r: Resolved, l: RLine, dir: 'up' | 'down'): End {
   const lines = [l], o: End = { p: null, z: 0, by: '', lines, drop: 0 }; let c = l;
   for (let n = 0; n < 12; n++) {
-    const end = dir === 'up' ? c.from : c.to, e = r.eq.get(end.eq)!, liq = c.stream.phase === 'L'; o.z = dir === 'up' && liq && (isVessel(e.type) || e.type === 'tank') && !end.port.startsWith('j') ? lowLevel(e) : nozZ(e, c); o.by = e.tag;
-    if (e.type === 'tank') return { ...o, p: 0 };
+    const end = dir === 'up' ? c.from : c.to, e = r.eq.get(end.eq)!, liq = c.stream.phase === 'L'; o.z = dir === 'up' && liq && (isVessel(e.type) || isTank(e.type)) && !end.port.startsWith('j') ? lowLevel(e) : nozZ(e, c); o.by = e.tag;
+    if (isTank(e.type) || e.type === 'unload') return { ...o, p: 0 };
     if (isVessel(e.type) && e.type !== 'filter' && !end.port.startsWith('j')) return { ...o, p: e.opP };
     if (e.type === 'pump') { if (dir === 'down') return o; const s = r.lines.find(q => q.to.eq === e.id); return { ...o, p: c.stream.p, z: e.el + 0.85, pump: e, suction: s?.stream.p ?? 0 }; }
     if (e.type === 'compressor') return dir === 'up' || lines.length > 1 ? { ...o, p: c.stream.p } : o;
@@ -48,7 +49,7 @@ function walk(r: Resolved, l: RLine, dir: 'up' | 'down'): End {
 export function vapourP(r: Resolved, l: RLine): { p: number; why: string } {
   const s = l.stream; if (s.pv !== undefined) return { p: s.pv, why: 'Entered' };
   const tot = Object.values(s.comp).reduce((a, b) => a + b, 0), aq = !tot && l.fluid !== 'PL' && l.fluid !== 'CD' || (s.comp.Water ?? 0) + (s.comp['Cooling water'] ?? 0) + (s.comp.Steam ?? 0) > 0.5 * tot; if (aq) return { p: 0.0061078 * Math.exp(17.27 * s.t / (s.t + 237.3)), why: 'Water at the stream temperature' };
-  let c: RLine | undefined = l; for (let n = 0; c && n < 12; n++) { const e: REq = r.eq.get(c.from.eq)!; if (isVessel(e.type) && e.type !== 'filter' && e.type !== 'reactor') return { p: e.opP + C.PATM, why: `Boiling liquid from ${e.tag}` }; if (e.type === 'tank') break; const u: RLine | undefined = r.lines.find(q => q.to.eq === e.id && (e.type !== 'hx' || side(q.to.port) === side(c!.from.port))); if (u?.stream.pv !== undefined) return { p: u.stream.pv, why: `Entered on stream ${u.no}` }; if (u && u.stream.phase !== 'L') break; c = u; }
+  let c: RLine | undefined = l; for (let n = 0; c && n < 12; n++) { const e: REq = r.eq.get(c.from.eq)!; if (isVessel(e.type) && e.type !== 'filter' && e.type !== 'reactor') return { p: e.opP + C.PATM, why: `Boiling liquid from ${e.tag}` }; if (isTank(e.type)) break; const u: RLine | undefined = r.lines.find(q => q.to.eq === e.id && (e.type !== 'hx' || side(q.to.port) === side(c!.from.port))); if (u?.stream.pv !== undefined) return { p: u.stream.pv, why: `Entered on stream ${u.no}` }; if (u && u.stream.phase !== 'L') break; c = u; }
   return /^HO/.test(l.fluid) ? { p: 0.01, why: 'Hot oil, taken as 0.01 bar(a)' } : { p: 0.7, why: 'Assumed 0.7 bar(a) for stabilised hydrocarbon' };
 }
 const critical = (l: RLine) => { const s = l.stream.comp, t = Object.values(s).reduce((a, b) => a + b, 0) || 1; return ((s.Water ?? 0) + (s['Cooling water'] ?? 0) + (s.Steam ?? 0)) / t > 0.5 || /^(CW|LC|PW|CH)/.test(l.fluid) ? 221 : s.Benzene || s.Toluene ? 45 : 33; };

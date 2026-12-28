@@ -199,7 +199,7 @@ function place(l: RLine, pts: Vec3[], ends: Leg['ends'], items: LineItem[], tee:
   };
   /** Place set by hand; null when it does not fit there */
   const fixed = (key: string, full: number): { s: number; c: number } | null => { const v = at[key]; let s = cum.findLastIndex(c => c <= v + 1e-6); if (s < 0) s = 0; const c = v - cum[s]; if (!free[s].some(([a, b]) => c - full / 2 >= a - 1e-3 && c + full / 2 <= b + 1e-3)) return null; take(s, c - full / 2 - spool, c + full / 2 + spool); half.set(key, full / 2); return { s, c }; };
-  const size = (i: LineItem) => { const nps = itemNps(l, i), rl = nps < l.size ? red : 0; return { nps, len: itemLen(l, i), rl, full: itemLen(l, i) + 2 * wnLen(nps) / 1000 + 2 * rl }; }, teeFull = 2 * tl + 0.02;
+  const size = (i: LineItem) => { const nps = itemNps(l, i), rl = nps < l.size ? red : 0; return { nps, len: itemLen(l, i), rl, full: itemLen(l, i) + 2 * wnLen(nps) / 1000 + 2 * rl }; }, teeFull = 2 * tl + 0.02, /** keeps a standby tee two elbows away from a corner */ clear = Math.max(0, el - tl);
   const F = items.filter(i => i.side === 'from'), T = items.filter(i => i.side === 'to').reverse(), own = tee ? new Set(pumpItems({ ...l, items }, tee).map(i => i.id)) : null, k = own ? F.reduce((m, i, j) => own.has(i.id) ? j + 1 : m, 0) : 0;
   type Job = { side: 'from' | 'to'; key: string; item?: LineItem; got?: { s: number; c: number } | null }; const job = (side: 'from' | 'to', item?: LineItem): Job => ({ side, item, key: item ? itemKey(items, item) : 'tee' });
   const jobs: Job[] = [...F.map(i => job('from', i)), ...T.map(i => job('to', i))]; if (tee === 'from') jobs.splice(k, 0, job('from')); if (tee === 'to') jobs.push(job('to'));
@@ -207,7 +207,7 @@ function place(l: RLine, pts: Vec3[], ends: Leg['ends'], items: LineItem[], tee:
   jobs.forEach((j, n0) => {
     const sz = j.item && size(j.item), full = sz ? sz.full : teeFull, back = j.side === 'to'; if (j.item) keys[j.item.id] = j.key;
     if (j.got) { const h = half.get(j.key)!, v = cum[j.got.s] + j.got.c; if (back) lim.to = Math.min(lim.to, v - h); else lim.from = Math.max(lim.from, v + h); }
-    else if (j.got === undefined) { const nx = jobs.slice(n0 + 1).find(q => q.side === j.side && q.got), stop = nx?.got ? cum[nx.got.s] + nx.got.c + (back ? 1 : -1) * half.get(nx.key)! : back ? -Infinity : Infinity; j.got = slot(j.side, full, j.item?.kind === 'cv', stop); }
+    else if (j.got === undefined) { const nx = jobs.slice(n0 + 1).find(q => q.side === j.side && q.got), stop = nx?.got ? cum[nx.got.s] + nx.got.c + (back ? 1 : -1) * half.get(nx.key)! : back ? -Infinity : Infinity; j.got = !j.item && clear > 0 && slot(j.side, full + 2 * clear, false, stop) || slot(j.side, full, j.item?.kind === 'cv', stop); }
     if (!j.got) { if (j.item) unplaced.push(j.item); return; } const p = on(j.got.s, j.got.c); if (!j.item) { taps.push({ kind: 'tee', ...p, size: l.size, dir: [0, 0, 1] }); return; }
     const { nps, len, rl } = sz!; placed.push({ item: j.item, ...p, len, nps }); if (rl) { const o = len / 2 + wnLen(nps) / 1000 + rl / 2; reducers.push({ ...on(j.got.s, j.got.c - o), len: rl, from: l.size, to: nps, ecc: false }, { ...on(j.got.s, j.got.c + o), len: rl, from: nps, to: l.size, ecc: false }); }
   });

@@ -4,7 +4,7 @@ import type { Pen } from './ir';
 
 const W = '#ffffff';
 /** Equipment symbol centred on the pen origin */
-export function drawEquipment(p: Pen, t: EqType, label = '', roof = 0) {
+export function drawEquipment(p: Pen, t: EqType, label = '', roof = 0, kind = 0) {
   const { w, h } = CATALOG[t], x = w / 2, y = h / 2;
   switch (t) {
     case 'bl_in': case 'bl_out': p.poly([[-x, -y], [x - 6, -y], [x, 0], [x - 6, y], [-x, y]], 'EQUIP', { closed: true, w: 0.35, fill: W }); break;
@@ -14,7 +14,9 @@ export function drawEquipment(p: Pen, t: EqType, label = '', roof = 0) {
       p.line(-x, -y + c, -x, y - c).line(x, -y + c, x, y - c).arc(0, -y + c, x, c, 180, 360).arc(0, y - c, x, c, 0, 180);
       p.line(-x, -y + c, x, -y + c, 'EQUIP', { w: 0.18 }).line(-x, y - c, x, y - c, 'EQUIP', { w: 0.18 });
       if (t === 'vessel_v') { p.rect(-x, -y + c + 5, w, 3, 'EQUIP', { w: 0.18 }); for (let i = -x + 1; i < x - 2; i += 3) p.line(i, -y + c + 8, i + 3, -y + c + 5, 'EQUIP', { w: 0.13 }); }
-      else for (let i = -2; i <= 2; i++) p.line(i * 3, -y + c + 3, i * 3, y - c - 3, 'EQUIP', { w: 0.18, dash: true });
+      else if (kind === 2) { // coalescers low, separators high, water sump
+        p.line(-x, 2, x, 2, 'EQUIP', { w: 0.25 }); for (const i of [-5, 0, 5]) p.rect(i - 1.5, -y + c + 4, 3, y - c - 4, 'EQUIP', { w: 0.18 }); p.line(-x, y - c - 4, x, y - c - 4, 'EQUIP', { w: 0.18, dash: true }).text(0, y - c + 2, 'W', 1.4, 'c').line(0, y, 0, y + 3, 'EQUIP', { w: 0.3 });
+      } else for (let i = -2; i <= 2; i++) p.line(i * 3, -y + c + 3, i * 3, y - c - 3, 'EQUIP', { w: 0.18, dash: true });
       break;
     }
     case 'vessel_h': {
@@ -34,6 +36,10 @@ export function drawEquipment(p: Pen, t: EqType, label = '', roof = 0) {
       if (roof === 1) p.rect(-x + 1, -y + 16, 2 * x - 2, 2, 'EQUIP', { w: 0.35, fill: W });
       p.line(-x, -y + 8, -x, y).line(x, -y + 8, x, y).line(-x - 2, y, x + 2, y, 'EQUIP', { w: 0.7 }).poly([[-x, -y + 8], [0, -y], [x, -y + 8]], 'EQUIP', { closed: true });
       if (!roof) p.line(-x, -y + 16, x, -y + 16, 'EQUIP', { w: 0.18, dash: true }); break;
+    case 'tank_h': p.rect(-x, -y, w, h, 'EQUIP', { fill: W }).rect(-x + 1.4, -y + 1.4, w - 2.8, h - 2.8, 'EQUIP', { w: 0.2 }).line(-x + 1.4, -3, x - 1.4, -3, 'EQUIP', { w: 0.18, dash: true }); for (const i of [-1, 1]) p.poly([[i * x * 0.6 - 4, y], [i * x * 0.6 - 5, y + 4], [i * x * 0.6 + 5, y + 4], [i * x * 0.6 + 4, y]], 'EQUIP', { w: 0.3 }); break;
+    case 'load': case 'unload': { // road tanker on its bay
+      const s = t === 'load' ? 1 : -1; p.line(-x, y, x, y, 'EQUIP', { w: 0.7 }).rect(s > 0 ? -x : x - 7, -2, 7, y + 2, 'EQUIP', { w: 0.4, fill: W }).poly([[s * (-x + 7), -1], [s * (-x + 11), -5], [s * (-x + 14), 1]], 'EQUIP', { w: 0.35 });
+      p.arc(s * 0.5 - 6, -1, 3, 6, 90, 270).arc(s * 0.5 + 8, -1, 3, 6, -90, 90).line(s * 0.5 - 6, -7, s * 0.5 + 8, -7).line(s * 0.5 - 6, 5, s * 0.5 + 8, 5).rect(s > 0 ? 13 : -20, -4, 7, 9, 'EQUIP', { w: 0.35 }); for (const i of [-5, 0, 9, 17]) p.circle(s * i + (s > 0 ? 0 : 1), 8.5, 2.2, 'EQUIP', { w: 0.35, fill: W }); break; }
     case 'pump': p.circle(0, 0, 9, 'EQUIP', { fill: W }).poly([[-5.8, 6.9], [-10, 12], [10, 12], [5.8, 6.9]]).line(4, -9, 4, -8.06).line(-9, 0, 0, 0, 'EQUIP', { w: 0.2 }).circle(0, 0, 1.6, 'EQUIP', { w: 0.2 }); break;
     case 'compressor': p.poly([[-x, -5], [x, -y], [x, y], [-x, 5]].map(q => [q[0] === -x ? -x : x, q[1]]) as [number, number][], 'EQUIP', { closed: true, fill: W }); p.line(0, 13 * 0.7, 0, y + 2, 'EQUIP', { w: 0.3 }).circle(0, y + 5, 3.4, 'EQUIP', { fill: W, w: 0.3 }).text(0, y + 6.1, 'M', 2.6, 'c'); break;
     case 'hx':

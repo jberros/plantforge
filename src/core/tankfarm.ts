@@ -5,7 +5,7 @@ import { resolve, type REq } from './resolve';
 import { spareOffset } from './piping';
 import { npsLabel } from './data';
 import { rule } from './ruleset';
-import { streamHazard } from './hazard';
+import { gradeOf, streamHazard } from './hazard';
 import { fire } from './fire';
 import { relief } from './relief';
 import { sig as f, shellCourses, type Course } from './calc';
@@ -95,7 +95,7 @@ export function tankNozzles(p: Project, e: REq): TankNozzle[] {
   const r = resolve(p), { D, H } = e.dims, kind = roofOf(e), o: TankNozzle[] = [], ls = r.lines.filter(l => l.from.eq === e.id || l.to.eq === e.id), deg = (dx: number, dy: number) => Math.round((Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360), z = fire(p).zones.find(q => q.tank?.eq.id === e.id)?.tank;
   ls.forEach((l, i) => { const inn = l.to.eq === e.id, nz = e.nozzles.find(q => q.line === l.id && q.port === (inn ? l.to.port : l.from.port))!; o.push({ mark: `N${i + 1}`, qty: 1, nps: npsLabel(inn ? l.ends.to : l.ends.from), rating: `Class ${l.rating} RF`, service: `${inn ? 'Inlet' : 'Outlet'}, line ${l.tag}`, el: r1(nz.pos[2] - e.el), deg: deg(nz.dir[0], nz.dir[1]), note: inn && nz.pos[2] - e.el < 2 && !e.dims.aqueous ? 'Low inlet; keep below 1 m/s until covered' : undefined }); });
   const base = o[0]?.deg ?? 270, at = (a: number) => Math.round((base + a + 720) % 360), add = (mark: string, qty: number, nps: string, service: string, el: number | null, a: number, note?: string, rating = 'Class 150 RF') => { if (qty) o.push({ mark, qty, nps, rating, service, el, deg: at(a), note }); };
-  add('DR', D > 30 ? 2 : 1, D <= 8 ? '2' : D <= 20 ? '3' : D <= 35 ? '4' : '6', 'Water draw-off with sump', 0.3, 45);
+  const g = gradeOf(p, e.id); if (g) { add('SD', 1, D <= 20 ? '3' : '4', 'Sump drain, from the centre of the sloped floor', 0.3, 45, 'To the product recovery vessel'); add('SP', 3, '1/2', 'Sample lines from top, middle and bottom', 1.2, 52, 'Stainless steel, closed sampler'); if (g === 'jet') add('FS', 1, '2', 'Position cable of the floating suction', null, 95, 'Arm on the outlet nozzle, bonded to the shell'); } else add('DR', D > 30 ? 2 : 1, D <= 8 ? '2' : D <= 20 ? '3' : D <= 35 ? '4' : '6', 'Water draw-off with sump', 0.3, 45);
   add('M', D <= 12 ? 1 : D <= 40 ? 2 : 3, '24', 'Shell manway', 0.75, 60, 'Usual practice for the diameter', 'API 650 cover');
   if (D >= 18) add('CO', D > 45 ? 2 : 1, '36 x 48 in', 'Flush cleanout door', 0, 115, undefined, 'API 650 cover');
   if (e.dims.mixers) add('MX', e.dims.mixers, '30', `Side-entry mixer, ${f(e.motor)} kW`, 1, 85, 'Spread over a 90 degree sector');

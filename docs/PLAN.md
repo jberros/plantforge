@@ -2,7 +2,7 @@
 
 ## 1. Goal
 
-One application that produces the engineering documents needed to deliver Engineering, FEED, EPC and EPCm services for Oil & Gas, Petrochemical and Chemical plants.
+One application that produces the engineering documents needed to deliver Engineering, FEED, EPC and EPCm services for Oil & Gas, Petrochemical and Chemical plants and for airport fuel systems.
 
 The central idea is **model once, issue everything**. The user defines equipment, connections and streams. Drawings, lists, datasheets, specifications and requisitions are views of that one model, so a changed flow rate reaches the line size, the isometric, the bill of material and the requisition together.
 
@@ -15,6 +15,7 @@ The central idea is **model once, issue everything**. The user defines equipment
 | Mechanical engineer | Vessel, exchanger, tank and machine datasheets, specifications, requisitions |
 | Instrument and electrical engineer | Index, I/O, cause and effect, load list, single-line diagram, cable schedule |
 | Fire and safety engineer | Fire zones, water and foam demand, layout, pumps, detection, cause and effect |
+| Aviation fuel engineer | Hydrant layout and sizing, filtration, settling and stock, recovery, vehicles, emergency shutdown |
 | Civil engineer | Foundation loads, rack and support geometry |
 | Procurement | Requisitions, bid evaluation forms, delivery planning |
 | Project and document control | Register, numbering, revisions, status, progress by discipline |
@@ -25,19 +26,19 @@ The central idea is **model once, issue everything**. The user defines equipment
 
 | Discipline | Generated | Draft | Tracked |
 | --- | --- | --- | --- |
-| Process | Basis of design, process description, PFD, heat and mass balance, P&ID, equipment list, sizing calculations, pump and system curves, relief valve sizing and flare loads, utility summary | | Simulation report, flare study |
-| Mechanical | Datasheet per item, tank general arrangements, tank farm design | Specifications: vessels, tanks, exchangers, rotating, coating and insulation | |
-| Piping | Plot plan, 3D model, line list, material classes, valve list, take-off, isometrics with PCF | Fabrication and testing specification | Stress analysis, general arrangements, support drawings |
+| Process | Basis of design, process description, PFD, heat and mass balance, P&ID, equipment list, sizing calculations, pump and system curves, relief valve sizing and flare loads, utility summary, hydrant system design and P&ID, recovery and sampling P&ID, fuel quality plan | | Simulation report, flare study |
+| Mechanical | Datasheet per item, tank general arrangements, tank farm design, aviation equipment list, hydrant and vehicle datasheets | Specifications: vessels, filters and tanker islands, tanks, exchangers, rotating, coating and insulation | |
+| Piping | Plot plan, 3D model, line list, material classes, valve list, take-off, isometrics with PCF, apron hydrant layout, pit and chamber details | Fabrication and testing specification, hydrant system specification | Hydrant surge study, cathodic protection design, stress analysis, general arrangements, support drawings |
 | Instrument | Index, I/O list, control, shutdown and relief valve datasheets | Cause and effect, specification | Loop diagrams, hook-ups |
 | Electrical | Load list, single-line diagram, hazardous area plan, sections and source schedule | Cable schedule, specification | |
 | Civil | Tank farm layout, foundation loading schedule | Specification | Geotechnical report, foundation and steel drawings |
 | HSE | | HAZOP worksheet | SIL and environmental studies |
-| Fire protection | Design basis, layout, P&IDs for water storage and pumps, ring main and foam, detection layout, calculations, equipment list and take-off, datasheets | Cause and effect, fireproofing schedule, specification | Fire and explosion risk assessment, detector mapping |
+| Fire protection | Design basis, layout, P&IDs for water storage and pumps, ring main and foam, detection layout, calculations, equipment list and take-off, datasheets, airport rescue and fire cover | Cause and effect, fireproofing schedule, specification | Fire and explosion risk assessment, detector mapping |
 | Procurement | | Requisitions, bid evaluations | Expediting and inspection plan |
 | Project | Document register with progress, design review record, design rules in use | | Schedule, cost estimate, execution plan |
 | Construction | | | Commissioning procedures, work packages |
 
-The register filters this matrix by phase: Concept, APS (avant-projet sommaire), APD (avant-projet détaillé), FEED, EPC and EPCm. Each project can add or leave out document types in a phase. The full matrix is `DOC_TYPES` in `src/docs/register.ts`.
+The register filters this matrix by phase: Concept, Preliminary Design, Detailed Preliminary Design, FEED, EPC and EPCm. Each project can add or leave out document types in a phase. The full matrix is `DOC_TYPES` in `src/docs/register.ts`.
 
 ## 4. How it works
 
@@ -114,6 +115,11 @@ Design choices:
 | Foam | NFPA 11: 4.1 L/min.m2 on tank surface and bund, chambers and hoses by tank diameter, 55 or 30 min; 12.2 L/min.m2 for 20 min on rim seals of steel floating roofs; large bunds in compartments of 2,000 m2; 100 % reserve |
 | Sprinklers | NFPA 13 density / area; inert gas flooding for electrical rooms |
 | Ring main | Hazen-Williams, looped network solved by the gradient method, normal and with each section shut in turn |
+| Hydrant main | Darcy-Weisbach on a looped network with two feeds. Sized for the worst group of stands with all valves open, with each feed shut and with each section shut |
+| Hydrant surge | Joukowsky, reduced by the wave period over the closing time. First estimate only |
+| Aviation filters | Flow per metre of element, to be replaced by the qualified element of EI 1581 or EI 1590 |
+| Fuel quality | Settling by depth, or a fixed time with floating suction; 30 s in the pipe after a filter; stock from working volume and sales |
+| Airport fire category | ICAO Annex 14 table, from the largest aircraft on the stands |
 | Fire pumps and tanks | NFPA 20 standard ratings, one electric and one diesel set per duty; NFPA 22 storage and 8 h refill |
 
 ## 6. Stages
@@ -121,7 +127,7 @@ Design choices:
 | Stage | Scope | Done when |
 | --- | --- | --- |
 | **1. Working core (released, 0.1)** | Everything marked generated or draft in section 3, three sample projects, export package | Tests pass, sample projects have no open checks, exported files open in independent readers |
-| **2. Engineering depth (in progress, 0.5)** | Done: relief cases, P&ID editing on the sheet, reducers and branch fittings, standby pump piping, pump NPSH and system curves, fire protection, control valve sizing from the system, hazardous area classification, tank farm design, company rules in a private file, APS and APD phases with reviews and approval, hand edits on isometrics and material. Next: comparison with an existing tank farm, pipe supports and spools, vessel nozzle reinforcement, wind and seismic, loop diagrams, foundation drawings | A discipline lead signs off each method against a benchmark job |
+| **2. Engineering depth (in progress, 0.6)** | Done: relief cases, P&ID editing on the sheet, reducers and branch fittings, standby pump piping, pump NPSH and system curves, fire protection, control valve sizing from the system, hazardous area classification, tank farm design, company rules in a private file, phases with reviews and approval, hand edits on isometrics and material, several projects side by side, airport fuel depots with apron hydrants. Next: the client's own document list for each phase, comparison with an existing tank farm, pipe supports and spools, vessel nozzle reinforcement, wind and seismic, loop diagrams, foundation drawings | A discipline lead signs off each method against a benchmark job |
 | **3. Team and control** | Server and database, accounts and roles, check and approve workflow, transmittals, comments, model history and revision clouds, multi-unit projects | Two disciplines work on one project with an audit trail |
 | **4. Connections** | DEXPI / ISO 15926 P&ID exchange, IFC and STEP export, HYSYS / Aspen Plus / DWSIM import, CAESAR II neutral file, Primavera and MS Project, supplier catalogues | Round trip with one tool in each group |
 | **5. Commercial and construction** | Cost estimate, WBS and schedule, bid tabulation, expediting, work packages, weld and test-pack tracking, commissioning systems | One pilot EPCm package run end to end |
@@ -139,7 +145,7 @@ Suggested order for the rest of stage 2: a check against a known tank farm, pipe
 | Large models slow the browser | Results are cached and recalculated only when geometry changes. Routing moves to a worker in stage 2 |
 | Loss of data in browser storage | Project file save and open, moved to a server in stage 3 |
 
-## 8. Limits of version 0.5
+## 8. Limits of version 0.6
 
 - No thermodynamic simulation. Streams are typed in or imported from CSV; the app checks the mass balance.
 - One unit per project and one P&ID sheet per equipment item.
@@ -154,5 +160,7 @@ Suggested order for the rest of stage 2: a check against a known tank farm, pipe
 - Layout checks cover overlap, access and tank spacing, not other fire and explosion distances.
 - Tank nozzles other than line connections are quantities by usual practice. Wind girders, anchorage, roof plates and floating roof buoyancy are not calculated, and tanks above 61 m diameter need the variable-design-point method. Bund volume leaves out rain, fire water and earth slopes.
 - Isometrics move along the plant axes. Sloped or rolled pipe, 45 degree elbows and spool breaks are not modelled, and hand edits do not survive if a line is deleted and drawn again.
+- The apron is one straight row of stands on level ground, with one hydrant ring and two feeds from one point. Levels, long sections, buried fittings and crossings with other services are not modelled. Clash checks stop at the depot fence. The surge value is an estimate, not a transient calculation.
+- Hydrant pits, valve chambers and sample points are not in the hazardous area drawings.
 - Reviews are kept in the project file. The app does not prove who recorded an approval; the signed minutes do.
 - Code tables are typed in from common references and need verification against the licensed standards.

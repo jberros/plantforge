@@ -1,7 +1,7 @@
 /** Turns the edited project into sized equipment and lines, with the calculation behind every number. */
 import type { Equipment, Line, Project, Stream } from './types';
-import { isNode } from './types';
-import { CATALOG, isVessel, localBoxes, localNozzles, toWorld, boxToWorld, type Box, type Nozzle } from './catalog';
+import { isNode, isTank } from './types';
+import { CATALOG, filterKind, isVessel, localBoxes, localNozzles, toWorld, boxToWorld, type Box, type Nozzle } from './catalog';
 import { estimate, gasShare, turndown, valveCase, type ValveCase } from './valve';
 import * as C from './calc';
 import { rule } from './ruleset';
@@ -78,10 +78,10 @@ function sizeEquipment(e: Equipment, p: Project, ins: Line[], outs: Line[]): REq
   const v = (k: string): number => e.params[k] ?? cat.inputs.find(i => i[0] === k)?.[3] ?? NaN;
   const fixed = (k: string) => e.params[k] !== undefined;
   // A vessel or tank runs at its outlet pressure: inlet lines may still be upstream of a control valve, and the jacket is separate
-  const own = (isVessel(e.type) && e.type !== 'filter') || e.type === 'tank' ? outs.filter(l => l.from.port !== 'jout') : [];
+  const own = (isVessel(e.type) && e.type !== 'filter') || isTank(e.type) ? outs.filter(l => l.from.port !== 'jout') : [];
   const opP = Math.max(0, ...(own.length ? own : all.filter(l => l.to.port !== 'jin' && l.from.port !== 'jout')).map(l => l.stream.p));
   const opT = all.length ? Math.max(...all.map(l => l.stream.t)) : p.basis.ambientMax;
-  const atm = e.type === 'tank';
+  const atm = isTank(e.type);
   const out: REq = {
     ...e, dims: {}, opP, opT, dp: e.designP ?? (atm ? 0.02 : designP(opP)), dt: e.designT ?? designT(opT),
     calcs: [], summary: [], massEmpty: 0, massOp: 0, massTest: 0, motor: 0, absorbed: 0, nozzles: [], boxes: [],
@@ -179,6 +179,13 @@ function sizeEquipment(e: Equipment, p: Project, ins: Line[], outs: Line[]): REq
       break;
     }
     case 'filter': {
+      const kind = filterKind(e);
+      if (kind) { // elements of 1.42 m (56 in) stand on a plate; a separator stage takes a third more places
+        const rate = fixed('rate') ? v('rate') : rule(p, kind === 2 ? 'av.coalescer' : 'av.micronic'), len = 1.42, n = Math.max(1, Math.ceil(Ql * 1.1 / (rate * len))), places = kind === 2 ? n + Math.max(1, Math.ceil(n / 3)) : n;
+        d.rate = rate; d.elements = n; d.sep = places - n; d.D = fixed('D') ? v('D') : Math.max(0.4, up(Math.sqrt(4 * places * 0.17 ** 2 / 0.65 / Math.PI), 0.05)); d.L = fixed('L') ? v('L') : kind === 2 ? 2.1 : 1.9; d.h0 = 0.9; d.relax = v('relax'); d.latent = 350; d.mwr = 100;
+        add(kind === 2 ? 'Filter / water separator' : 'Micronic filter', kind === 2 ? 'EI 1581, flow per metre of coalescer' : 'EI 1590, flow per metre of element', [row('Flow', Ql, 'm3/h'), row('Rated flow (110 %)', Ql * 1.1, 'm3/h'), row('Flow per metre of element', rate, 'm3/h', fixed('rate') ? 'Input' : 'Design rule; the qualified element decides'), row('Element length', len, 'm'), row(kind === 2 ? 'Coalescer elements' : 'Elements', n), ...(kind === 2 ? [row('Separator elements', d.sep)] : []), row('Clean pressure drop', 0.15, 'bar', 'Assumed'), row('Change elements at', 1, 'bar', 'Differential pressure at full flow')], `${n} elements${d.sep ? ` and ${d.sep} separators` : ''} in a ${f(d.D)} m vessel`);
+        pressureVessel(1, true); break;
+      }
       const A = Ql / v('flux');
       d.D = fixed('D') ? v('D') : Math.max(0.4, up(Math.sqrt(A / 6), 0.1)); d.L = v('L'); d.h0 = 1;
       add('Cartridge filter area', 'Design flux', [row('Flow', Ql, 'm3/h'), row('Design flux', v('flux'), 'm3/h.m2', 'Input; confirm with vendor'), row('Filter area', A, 'm2')], `${f(A)} m2 in a ${f(d.D)} m housing`);
@@ -202,6 +209,19 @@ function sizeEquipment(e: Equipment, p: Project, ins: Line[], outs: Line[]): REq
         row('Throughput', Qin, 'm3/h'), row('Storage time', v('days'), 'days'), ...(roof ? [row('Volume between lowest and highest level', d.work, 'm3', `${f(d.hmin)} m to ${f(d.hmax)} m`), row('Volume needed', days, 'm3')] : [row('Working fraction', 90, '%'), row('Required gross volume', V, 'm3')]),
         row('Specific gravity', d.sg), row('Allowable design stress Sd', d.Sd, 'MPa'), row('Bottom course, design', one.design, 'mm'), row('Bottom course, hydrotest', one.test, 'mm'), row('Minimum by diameter', one.min, 'mm'), row('Courses, bottom to top', cs.map(c => c.t).join(' / '), 'mm', `${cs.length} courses, ${f(d.course)} m plates`),
       ], `${f(d.D)} m dia x ${f(d.H)} m high, ${f(d.vol)} m3 gross, bottom course ${d.t} mm`, d.D > 61 ? 'Above 61 m diameter API 650 asks for the variable-design-point method.' : one.t > 45 ? 'Shell is thicker than 45 mm. Use a stronger plate or a lower tank.' : roof && fixed('H') && d.H < 4 ? 'Too low for a floating roof.' : undefined);
+      break;
+    }
+    case 'tank_h': {
+      const Qin = Math.max(ins.reduce((s, l) => s + l.stream.flow / rhoOf(l.stream), 0), Ql), V = Qin * 24 * v('days') / 0.87; d.h0 = v('h0');
+      d.D = fixed('D') ? v('D') : Math.min(3, Math.max(1.2, up((4 * V / (Math.PI * 4)) ** (1 / 3), 0.1))); d.L = fixed('L') ? v('L') : up(Math.max(1.5 * d.D, V / (Math.PI * d.D ** 2 / 4)), 0.1);
+      d.vol = Math.PI * d.D ** 2 / 4 * d.L; d.work = d.vol * 0.87; d.H = d.D; d.hmin = d.h0 + 0.1 * d.D; d.hmax = d.h0 + 0.95 * d.D; d.t = d.D <= 1.6 ? 5 : d.D <= 2.5 ? 6 : d.D <= 2.9 ? 7 : 9; d.sg = Math.max(rhoL, 1) / 1000; d.aqueous = 0; d.latent = v('latent') || 350; d.mwr = v('mwr') || 100;
+      out.massEmpty = (Math.PI * d.D * d.L + Math.PI * d.D ** 2 / 2) * (d.t + 4) / 1000 * 7850 * 1.15; out.massOp = out.massEmpty + d.vol * 0.97 * rhoL; out.massTest = out.massEmpty + d.vol * 1000;
+      add('Horizontal tank', 'EN 12285-2 or UL 142, double wall', [row('Throughput', Qin, 'm3/h'), row('Gross volume', d.vol, 'm3'), row('Working volume', d.work, 'm3', '10 to 97 % full'), row('Inner shell', d.t, 'mm', 'Usual plate for the diameter; the maker confirms'), row('Outer shell', 4, 'mm', 'Space between the walls is watched for leaks')], `${f(d.D)} m dia x ${f(d.L)} m long, ${f(d.vol)} m3 gross`, d.L > 8 * d.D ? 'Longer than eight diameters. Use a larger diameter or two tanks.' : undefined);
+      break;
+    }
+    case 'load': case 'unload': {
+      const q = e.type === 'load' ? ins.reduce((s, l) => s + l.stream.flow / rhoOf(l.stream), 0) : Ql, b = Math.max(1, Math.round(v('bays'))), hs = Math.max(1, Math.round(v('hoses'))); Object.assign(d, { L: 15, W: 4.5 * b + 1.5, H: 5.6, bays: b, hoses: hs, q, qh: q / b / hs }); out.massEmpty = 3500 * b;
+      const lim = rule(p, 'av.hose'); add(e.type === 'load' ? 'Loading island' : 'Unloading island', 'Flow per bay and per hose', [row('Flow', q, 'm3/h'), row('Bays in use', b), row('Per bay', q / b * 1000 / 60, 'L/min'), row('Per hose', q / b / hs * 1000 / 60, 'L/min'), row('Limit for a hose', lim, 'L/min', 'NPS 4 bottom-loading coupler'), row('Time for a 40 m3 tanker', 40 / Math.max(0.1, q / b) * 60, 'min')], `${b} bay${b > 1 ? 's' : ''}, ${f(q / b * 1000 / 60)} L/min each`, q / b / hs * 1000 / 60 > lim * 1.001 ? 'Too much flow for the hoses. Add bays or hoses.' : undefined);
       break;
     }
     case 'bl_in': d.pmax = v('pmax') || (outs[0] ? designP(outs[0].stream.p) : 0); break;
@@ -285,9 +305,12 @@ function sizeEquipment(e: Equipment, p: Project, ins: Line[], outs: Line[]): REq
 function summarise(e: REq): [string, string][] {
   const d = e.dims, m = (x: number) => f(x);
   switch (e.type) {
-    case 'vessel_v': case 'vessel_h': case 'reactor': case 'filter': return [['Size', `${m(d.D)} m ID x ${m(d.L)} m T/T`], ['Volume', `${m(d.vol)} m3`]];
+    case 'vessel_v': case 'vessel_h': case 'reactor': return [['Size', `${m(d.D)} m ID x ${m(d.L)} m T/T`], ['Volume', `${m(d.vol)} m3`]];
     case 'column': return [['Size', `${m(d.D)} m ID x ${m(d.L)} m T/T`], ['Internals', `${d.trays} trays`]];
     case 'tank': return [['Size', `${m(d.D)} m dia x ${m(d.H)} m H`], ['Volume', `${m(d.vol)} m3`], ['Roof', ['Fixed cone', 'Internal floating', 'External floating'][d.roof]]];
+    case 'filter': return [['Size', `${m(d.D)} m ID x ${m(d.L)} m T/T`], d.elements ? ['Elements', `${d.elements}${d.sep ? ` + ${d.sep} separators` : ' elements'}`] : ['Volume', `${m(d.vol)} m3`]];
+    case 'tank_h': return [['Size', `${m(d.D)} m dia x ${m(d.L)} m long`], ['Volume', `${m(d.vol)} m3`]];
+    case 'load': case 'unload': return [['Flow', `${m(d.q)} m3/h`], ['Bays', `${d.bays} bay${d.bays > 1 ? 's' : ''}`]];
     case 'pump': return [['Rated', `${m(d.q)} m3/h x ${m(d.head)} m`], ['Motor', `${e.motor} kW`]];
     case 'compressor': return [['Flow', `${m(d.q)} m3/h act.`], ['Motor', `${m(e.motor)} kW`]];
     case 'hx': return [['Duty', `${m(e.params.duty ?? 1000)} kW`], ['Area', `${m(d.area)} m2`]];
@@ -305,9 +328,11 @@ function criteria(l: Line, from: Equipment, to: Equipment, feedsPump = false): C
   return isVessel(from.type) && l.stream.p < 1 ? 'gravity' : 'liquid';
 }
 
+/** A tee whose branches lead to a pump, also through other tees */
+function feedsPump(p: Project, id: string, n = 0): boolean { return n < 6 && p.lines.some(q => { if (q.from.eq !== id) return false; const e = p.equipment.find(x => x.id === q.to.eq); return e?.type === 'pump' || e?.type === 'tee' && feedsPump(p, e.id, n + 1); }); }
 function sizeLineItem(l: Line, p: Project, eq: Map<string, REq>): RLine {
   const a = eq.get(l.from.eq)!, b = eq.get(l.to.eq)!;
-  const rho = rhoOf(l.stream), crit = criteria(l, a, b, b.type === 'tee' && p.lines.some(q => q.from.eq === b.id && eq.get(q.to.eq)?.type === 'pump'));
+  const rho = rhoOf(l.stream), crit = criteria(l, a, b, b.type === 'tee' && feedsPump(p, b.id));
   const ends = [a, b].filter(e => isVessel(e.type) || e.type === 'pump' && e.id === l.from.eq);
   const dp = Math.max(designP(l.stream.p), ...ends.map(e => e.dp)), dt = Math.max(designT(l.stream.t), 65);
   const fam = l.cls ? pipeClass(l.cls)?.family ?? 'CS' : lineFamily(l, a, b);

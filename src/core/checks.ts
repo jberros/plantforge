@@ -1,6 +1,6 @@
 /** Consistency checks across the model. */
 import type { Project } from './types';
-import { isNode } from './types';
+import { isIsland, isNode, isTank } from './types';
 import { CATALOG } from './catalog';
 import { resolve } from './resolve';
 import { legs, legTag, piping } from './piping';
@@ -12,20 +12,21 @@ import { openCases, relief } from './relief';
 import { fire } from './fire';
 import { hac } from './hac';
 import { farmChecks } from './tankfarm';
+import { aviaChecks } from './avia';
 import { rule } from './ruleset';
 import { lostBom } from './isoedit';
 import { C } from './checkutil';
 
 export interface Issue { level: 'error' | 'warning' | 'info'; area: string; subject: string; text: string }
-export interface Balance { tag: string; in: number; out: number; diff: number; comps: { name: string; in: number; out: number }[]; ok: boolean; reactive: boolean }
+export interface Balance { tag: string; in: number; out: number; diff: number; comps: { name: string; in: number; out: number }[]; ok: boolean; reactive: boolean; /** why in and out need not match */ free?: string }
 
 export function balances(p: Project): Balance[] {
-  return p.equipment.filter(e => e.type !== 'bl_in' && e.type !== 'bl_out').map(e => {
+  return p.equipment.filter(e => e.type !== 'bl_in' && e.type !== 'bl_out' && !isIsland(e.type)).map(e => {
     const i = p.lines.filter(l => l.to.eq === e.id), o = p.lines.filter(l => l.from.eq === e.id);
     const sum = (ls: typeof i) => ls.reduce((s, l) => s + l.stream.flow, 0), a = sum(i), b = sum(o), names = [...new Set([...i, ...o].flatMap(l => Object.keys(l.stream.comp)))];
     const comps = names.map(name => ({ name, in: i.reduce((s, l) => s + (l.stream.comp[name] ?? 0), 0), out: o.reduce((s, l) => s + (l.stream.comp[name] ?? 0), 0) }));
-    const reactive = e.type === 'reactor' || e.type === 'heater', bad = (x: number, y: number) => Math.abs(x - y) > 0.005 * Math.max(a, 1);
-    return { tag: e.tag, in: a, out: b, diff: b - a, comps, reactive, ok: !bad(a, b) && (reactive || comps.every(c => !bad(c.in, c.out))) };
+    const turn = e.type === 'tee' && e.params.turn === 1, max = (ls: typeof i) => Math.max(0, ...ls.map(l => l.stream.flow)), free = isTank(e.type) && p.industry === 'Aviation fuel' ? 'Storage: receipt and delivery run at different times' : turn && Math.abs(max(i) - max(o)) <= 0.005 * max(i) ? 'Branches used one at a time' : undefined, reactive = e.type === 'reactor' || e.type === 'heater', bad = (x: number, y: number) => Math.abs(x - y) > 0.005 * Math.max(a, 1);
+    return { tag: e.tag, in: a, out: b, diff: b - a, comps, reactive, ...(free && { free }), ok: !!free || !bad(a, b) && (reactive || comps.every(c => !bad(c.in, c.out))) };
   });
 }
 
@@ -56,6 +57,7 @@ export function checks(p: Project, withPiping = true): Issue[] {
   // Fire protection
   for (const i of fire(p).issues) add(i.level, 'Fire protection', i.subject, i.text);
   for (const i of farmChecks(p)) add(i.level, 'Tank farm', i.subject, i.text);
+  for (const i of aviaChecks(p)) add(i.level, 'Aviation fuel', i.subject, i.text);
   // Layout
   const access = rule(p, 'lay.access');
   const majors = r.equipment.filter(e => !isNode(e.type));

@@ -6,6 +6,7 @@ import { plotPlan } from './layout';
 import { isometric, legByKey } from './iso';
 import { pumpCurve } from './curve';
 import { tankFarmLayout, tankGa } from './tanks';
+import { hydrantDetails, hydrantLayout, hydrantPid, recoveryPid } from './avia';
 import { singleLine } from './sld';
 import { hacPlan, hacSections } from './hac';
 import { detectionLayout, fireLayout, foamPid, pumpStationPid, ringPid } from './fire';
@@ -17,6 +18,7 @@ export function getSheet(p: Project, key: string): Sheet | null {
   if (k === 'ISO') return p.lines.some(l => l.id === sub.split('~')[0]) && legByKey(p, sub) ? isometric(p, sub) : null;
   if (k === 'FPL') return fireLayout(p); if (k === 'FGL') return detectionLayout(p); if (k === 'FWP') return pumpStationPid(p); if (k === 'FWR') return ringPid(p); if (k === 'FFP') return foamPid(p);
   if (k === 'TKF') return tankFarmLayout(p); if (k === 'TKG') return tankGa(p, sub);
+  if (k === 'AHL') return hydrantLayout(p); if (k === 'AHP') return hydrantPid(p); if (k === 'AHT') return hydrantDetails(p); if (k === 'AVP') return recoveryPid(p);
   if (k === 'HAC') return hacPlan(p); if (k === 'HACS') return hacSections(p);
   if (k === 'HYD') return pumpCurve(p, sub);
   return null;

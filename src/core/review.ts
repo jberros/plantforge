@@ -8,10 +8,16 @@ import { checks } from './checks';
 import { inPhase, register } from '../docs/register';
 
 export const PHASES: { id: ProjectPhase; name: string; next?: ProjectPhase }[] = [
-  { id: 'Concept', name: 'Concept study', next: 'APS' }, { id: 'APS', name: 'Avant-projet sommaire, preliminary design', next: 'APD' }, { id: 'APD', name: 'Avant-projet détaillé, developed design', next: 'FEED' }, { id: 'FEED', name: 'Front-end engineering design', next: 'EPC' },
+  { id: 'Concept', name: 'Concept study', next: 'Preliminary Design' }, { id: 'Preliminary Design', name: 'Main choices, sizes and layout', next: 'Detailed Preliminary Design' }, { id: 'Detailed Preliminary Design', name: 'P&IDs, datasheets and isometrics worked out', next: 'FEED' }, { id: 'FEED', name: 'Front-end engineering design', next: 'EPC' },
   { id: 'EPC', name: 'Engineering, procurement and construction' }, { id: 'EPCm', name: 'Engineering, procurement and construction management' },
 ];
-export const phaseName = (p: ProjectPhase) => PHASES.find(q => q.id === p)!.name;
+/** Names used up to version 0.5 */
+const OLD: Record<string, ProjectPhase> = { APS: 'Preliminary Design', APD: 'Detailed Preliminary Design' };
+export const readPhase = (x: unknown): ProjectPhase | undefined => PHASES.find(q => q.id === (OLD[x as string] ?? x))?.id;
+/** Phase in a file name */
+export const phaseSlug = (p: ProjectPhase) => p.replace(/ /g, '-');
+/** Phase written in full */
+export const phaseLabel = (p: ProjectPhase) => p.includes('Design') ? p : p === 'Concept' ? 'Concept study' : `${p}, ${PHASES.find(q => q.id === p)!.name.toLowerCase()}`;
 export const nextPhase = (p: ProjectPhase) => PHASES.find(q => q.id === p)!.next;
 export const today = () => new Date().toLocaleDateString('sv-SE');
 export const reviewsIn = (p: Project, ph: ProjectPhase = p.phase) => (p.reviews ?? []).filter(r => r.phase === ph).sort((a, b) => a.date.localeCompare(b.date));
@@ -69,6 +75,6 @@ export function setInPhase(p: Project, type: string, on: boolean, normal: boolea
 const ST: CommentStatus[] = ['Open', 'Answered', 'Closed'], DEC: Decision[] = ['Approved', 'Approved with comments', 'Not approved'];
 export function cleanReviews(x: unknown): Project['reviews'] {
   if (!Array.isArray(x)) return undefined; const s = (v: unknown) => typeof v === 'string' ? v : '', rec = (v: unknown) => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, never> : {};
-  const o = (x as Review[]).filter(r => r && typeof r.id === 'string' && PHASES.some(q => q.id === r.phase)).map((r): Review => ({ id: r.id, phase: r.phase, kind: r.kind === 'final' ? 'final' : 'progress', date: s(r.date), title: s(r.title), people: s(r.people), comments: (Array.isArray(r.comments) ? r.comments : []).filter(c => c && typeof c.id === 'string').map((c, i) => ({ id: c.id, no: Number.isFinite(c.no) ? c.no : i + 1, doc: s(c.doc), text: s(c.text), by: s(c.by), ...(c.owner && { owner: s(c.owner) }), ...(c.due && { due: s(c.due) }), ...(c.reply && { reply: s(c.reply) }), status: ST.includes(c.status) ? c.status : 'Open' })), ...(r.snap && { snap: { on: s(r.snap.on), equipment: rec(r.snap.equipment), lines: rec(r.snap.lines), material: rec(r.snap.material), docs: rec(r.snap.docs) } }), ...(r.decision && DEC.includes(r.decision) && { decision: r.decision, decidedBy: s(r.decidedBy), decidedOn: s(r.decidedOn) }) }));
+  const o = (x as Review[]).filter(r => r && typeof r.id === 'string' && readPhase(r.phase)).map((r): Review => ({ id: r.id, phase: readPhase(r.phase)!, kind: r.kind === 'final' ? 'final' : 'progress', date: s(r.date), title: s(r.title).replace(/^(APS|APD) /, m => `${OLD[m.trim()]} `), people: s(r.people), comments: (Array.isArray(r.comments) ? r.comments : []).filter(c => c && typeof c.id === 'string').map((c, i) => ({ id: c.id, no: Number.isFinite(c.no) ? c.no : i + 1, doc: s(c.doc), text: s(c.text), by: s(c.by), ...(c.owner && { owner: s(c.owner) }), ...(c.due && { due: s(c.due) }), ...(c.reply && { reply: s(c.reply) }), status: ST.includes(c.status) ? c.status : 'Open' })), ...(r.snap && { snap: { on: s(r.snap.on), equipment: rec(r.snap.equipment), lines: rec(r.snap.lines), material: rec(r.snap.material), docs: rec(r.snap.docs) } }), ...(r.decision && DEC.includes(r.decision) && { decision: r.decision, decidedBy: s(r.decidedBy), decidedOn: s(r.decidedOn) }) }));
   return o.length ? o : undefined;
 }

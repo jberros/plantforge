@@ -1,14 +1,14 @@
 # PlantForge
 
-Model-driven engineering documents for Oil & Gas, Petrochemical and Chemical projects.
+Model-driven engineering documents for Oil & Gas, Petrochemical, Chemical and Aviation fuel projects.
 
-Draw a process flow diagram, enter the streams, and the app issues the rest: P&IDs, plot plan, 3D model with routed pipes, isometrics, tank farm and fire protection design, hazardous area drawings, datasheets, specifications, requisitions, lists, HAZOP worksheet and document register. It covers the concept, APS, APD, FEED, EPC and EPCm phases, with a review and approval at the end of each.
+Draw a process flow diagram, enter the streams, and the app issues the rest: P&IDs, plot plan, 3D model with routed pipes, isometrics, tank farm, airport hydrant and fire protection design, hazardous area drawings, datasheets, specifications, requisitions, lists, HAZOP worksheet and document register. It covers the Concept, Preliminary Design, Detailed Preliminary Design, FEED, EPC and EPCm phases, with a review and approval at the end of each.
 
 > **Preliminary engineering tool.** Results use simplified methods and assumed values. A qualified engineer must check every output before it is used for design, purchase or construction.
 
 ## Try it on Windows or Linux
 
-Nothing to install. The whole app is one file, `PlantForge.html`: double-click it and it opens in Edge or Chrome. It works offline. Projects stay in that browser; use **Project > Save project file** to keep a copy.
+Nothing to install. The whole app is one file, `PlantForge.html`: double-click it and it opens in Edge or Chrome. It works offline. The first start has two projects ready: a crude and product tank farm, and an airport fuel depot with its hydrant system. Projects stay in that browser; use **Project > Save project file** to keep a copy.
 
 To build the file yourself, run `npm install`, then `npm run build:single`, and open `dist-single/index.html`. Every push is tested on Windows with Edge and on Linux with Chrome: `node scripts/smoke.mjs msedge` runs the same check on your PC.
 
@@ -28,18 +28,19 @@ The app has no server. Projects are kept in the browser and can be saved as a JS
 
 ## First steps
 
-1. Open **Project** and pick a sample: wellstream separation, benzene / toluene splitter, sodium acetate reaction, or a crude and product tank farm.
+1. Open **Project** to switch between your projects, or start a new one from a sample: wellstream separation, benzene / toluene splitter, sodium acetate reaction, crude and product tank farm, or airport fuel depot. Each project is kept on its own.
 2. On **PFD**, select an item to edit it. Use **Add equipment** and **Connect** to extend the unit.
 3. Set flows and conditions on **Streams**, or import a CSV from your simulator.
 4. On **P&ID**, tap a valve or instrument to edit it, drag it to move it, or add one from the list.
 5. On **Relief**, review the cases for each valve, exclude one with a reason, or add a load from another study.
 6. On **Tanks**, choose the roof of each tank, drag tanks on the layout, and set bunds and spacing.
-7. On **Fire**, review the design fires, set hazards and water spray, and move hydrants, monitors and detectors on the layout.
-8. On **Hazardous areas**, tap the plan to see the zone at a point, and enter your own distances.
-9. On **Isometrics**, type a new length, move a valve, push a pipe aside or correct the material list.
-10. Look at **Checks** for mass balance, sizing, rating, pump suction, control valves, relief, fire, tank spacing, hazardous areas, layout and clash problems.
-11. On **Reviews**, issue the documents, record the client's comments and the approval, and start the next phase.
-12. Use **Project > Download all documents** to get the full package for the phase as one zip.
+7. On **Airport**, set the stands, their aircraft and how many fuel at the same time. This page shows for aviation fuel projects.
+8. On **Fire**, review the design fires, set hazards and water spray, and move hydrants, monitors and detectors on the layout.
+9. On **Hazardous areas**, tap the plan to see the zone at a point, and enter your own distances.
+10. On **Isometrics**, type a new length, move a valve, push a pipe aside or correct the material list.
+11. Look at **Checks** for mass balance, sizing, rating, pump suction, control valves, relief, fire, tank spacing, aviation fuel, hazardous areas, layout and clash problems.
+12. On **Reviews**, issue the documents, record the client's comments and the approval, and start the next phase.
+13. Use **Project > Download all documents** to get the full package for the phase as one zip.
 
 ## What it issues
 
@@ -48,6 +49,7 @@ The app has no server. Projects are kept in the browser and can be saved as a JS
 | PFD, P&ID, plot plan, single-line diagram, pump and system curves | PDF, DXF, SVG |
 | Fire protection layout, detection layout, P&IDs for fire water and foam | PDF, DXF, SVG |
 | Tank farm layout, general arrangement of each tank | PDF, DXF, SVG |
+| Apron hydrant layout, hydrant P&ID, pit and chamber details, recovery and sampling P&ID | PDF, DXF, SVG |
 | Hazardous area plan and sections | PDF, DXF, SVG |
 | Isometrics | PDF, DXF, SVG, PCF |
 | 3D model | GLB |
@@ -58,6 +60,20 @@ The [plan](docs/PLAN.md) has the full deliverables matrix, methods, architecture
 ## Tank farms
 
 Tanks have a fixed cone roof unless you choose an internal or external floating roof. The roof carries through to the vents, shell nozzles, foam, hazardous zones, drawings, datasheet and 3D model. The app sizes the shell courses, groups tanks into bunds, sizes each bund for 110 % of its largest tank, and checks distances between shells, to the property line and to buildings.
+
+## Airport fuel systems
+
+An aviation fuel project has everything above, plus:
+
+- filters and filter / water separators sized by element, tanker loading and unloading islands, horizontal double-wall tanks for Avgas
+- Jet A-1 tanks with sloped floor, floating suction, sampling and drain to a product recovery vessel
+- a looped hydrant main with two feeds, sized so that the pits keep their pressure with any one section shut, with pits, valve chambers, drains, vents and emergency stops placed on the apron
+- a first estimate of pressure surge, the static relaxation time after each filter, settling time and days of stock
+- dispensers, refuelling trucks, test rig and laboratory, emergency shutdown, stand equipment and the airport fire category
+
+Stand widths, pit positions and flows start from the largest aircraft of each ICAO code letter. Agree them with the airport. A transient study must confirm the surge estimate, and the operator's quality manual takes precedence over the plan the app writes.
+
+The two starting projects are also in [`projects`](projects), to open with **Project > Open project file**.
 
 ## Fine tuning isometrics and material
 
@@ -99,11 +115,12 @@ Download the current table from **Streams** for the layout. Required columns are
 ## Code map
 
 ```
-src/core      model, sizing, P&ID rules, relief, pipe routing, pump hydraulics, control valves, tank farm, fire protection, hazardous areas, isometric edits, reviews, company rules, checks (no interface code)
-src/drawings  PFD, P&ID, plot plan, isometric, single-line, pump curve, tanks, fire protection, hazardous areas; SVG and DXF output
+src/core      model, sizing, P&ID rules, relief, pipe routing, pump hydraulics, control valves, tank farm, aviation fuel, fire protection, hazardous areas, isometric edits, reviews, company rules, checks (no interface code)
+src/drawings  PFD, P&ID, plot plan, isometric, single-line, pump curve, tanks, apron hydrants, fire protection, hazardous areas; SVG and DXF output
 src/docs      lists, datasheets, specifications, requisitions, register
 src/export    PDF, Word, Excel and package writers
 src/three     3D model and GLB
 src/ui        React interface
+projects      the tank farm and the airport depot as project files
 tests         calculation and model tests
 ```

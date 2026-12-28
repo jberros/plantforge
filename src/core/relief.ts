@@ -1,6 +1,7 @@
 /** Relief cases for every protected item: which cases apply, the load and area of each, and the governing one. */
 import { roofOf } from './tankfarm';
 import type { Instrument, Project, ReliefInput } from './types';
+import { isTank } from './types';
 import { resolve, designP, rhoOf, type CalcRow, type CalcSheet, type REq, type RLine, type Resolved } from './resolve';
 import { isVessel } from './catalog';
 import { gasShare, kOf } from './valve';
@@ -39,7 +40,7 @@ export function openTo(r: Resolved, id: string, side: string | null, seen = new 
   for (const l of side ? sideLines(r, id, side) : r.lines.filter(q => q.to.eq === id || q.from.eq === id)) {
     if (l.items.some(i => BLOCK.has(i.kind) || i.kind === 'check' && l.to.eq === id)) continue;
     const end = l.to.eq === id ? l.from : l.to, o = r.eq.get(end.eq)!;
-    if (isVessel(o.type) || o.type === 'tank') return o;
+    if (isVessel(o.type) || isTank(o.type)) return o;
     if (o.type === 'hx') { const x = openTo(r, o.id, sideOf(end.port), seen); if (x) return x; }
     if (o.type === 'aircooler' || o.type === 'tee') { const x = openTo(r, o.id, null, seen); if (x) return x; }
   }
@@ -51,7 +52,7 @@ export function sourceMax(r: Resolved, l: RLine, seen = new Set<string>()): { p:
   if (e.type === 'bl_in') return { p: e.dims.pmax, by: `${e.tag} source, ${e.params.pmax === undefined ? 'assumed at line design pressure' : 'entered'}` };
   if (e.type === 'pump') { const s = up[0]?.stream.p ?? 0; return { p: s + 1.25 * Math.max(0, l.stream.p - s), by: `${e.tag} at shut-off, 125 % of rated head` }; }
   if (e.type === 'compressor') return { p: designP(l.stream.p), by: `${e.tag} discharge design pressure` };
-  if (e.type === 'tank') return { p: l.stream.p, by: `${e.tag} liquid head` };
+  if (isTank(e.type)) return { p: l.stream.p, by: `${e.tag} liquid head` };
   if (isVessel(e.type) && e.type !== 'filter') return { p: e.dp, by: `${e.tag} design pressure` };
   return up.map(q => sourceMax(r, q, seen)).sort((a, b) => b.p - a.p)[0] ?? { p: l.stream.p, by: `stream ${l.no}` };
 }
@@ -120,7 +121,7 @@ function build(p: Project): Relief {
       const open = openTo(r, e.id, t.side), l = r.lines.find(q => q.from.eq === e.id && sideOf(q.from.port) === t.side), dev = open ? psvOf(open.id) : l && (byKey.get(`line:${l.id}:PSV`) ?? byKey.get(`line:${l.id}:TSV`)), key = dev && deviceKey(dev), name = `Tube rupture, ${e.tag}`;
       const pre = [row('High-pressure side design', t.hp.dp, 'barg', t.hp.name), row('Low-pressure side design', t.lp.dp, 'barg', t.lp.name), row('10/13 limit: low side must hold', t.hp.dp / 1.3, 'barg')];
       if (!t.applies) { if (key && !open) extra.set(key, [...(extra.get(key) ?? []), na('rupture', name, `${t.lp.name} design of ${f(t.lp.dp)} barg is at least 10/13 of ${f(t.hp.dp)} barg`)]); }
-      else if (!key) missing.push({ subject: e.tag, text: open?.type === 'tank' ? `A broken tube would send the ${t.hp.name.toLowerCase()} fluid to ${open.tag}; check the tank vents for it` : `Tube rupture can overpressure the ${tube[t.side]} and it has no relief valve` });
+      else if (!key) missing.push({ subject: e.tag, text: open && isTank(open.type) ? `A broken tube would send the ${t.hp.name.toLowerCase()} fluid to ${open.tag}; check the tank vents for it` : `Tube rupture can overpressure the ${tube[t.side]} and it has no relief valve` });
       else {
         const set = open ? open.dp : t.lp.dp, hl = r.lines.find(q => q.to.eq === e.id && sideOf(q.to.port) !== t.side)!, s = hl.stream, p1 = t.hp.dp + C.PATM, p2 = set * 1.1 + C.PATM, A = 2 * Math.PI / 4 * (TUBE_ID / 1000) ** 2, rho = rhoOf(s);
         const gx = gasShare(r, hl), vg = 1 / C.gasDensity(t.hp.dp, s.t, gx.mw, gx.z), G = 0.7 * (s.phase === 'V' ? C.gasFlux(p1, p2, s.t + 273.15, s.mw ?? 20, s.z ?? 1, kOf(s.mw ?? 20)) : s.phase === 'L' ? Math.sqrt(2 * rho * Math.max(0, p1 - p2) * 1e5) : C.omegaFlux(p1, p2, gx.x * vg + (1 - gx.x) / gx.rhoL, gx.x * vg / 0.9 + (1 - gx.x) / gx.rhoL).G);
@@ -153,7 +154,7 @@ function build(p: Project): Relief {
       orifice: isVent || !gov ? '-' : tiny ? 'Below D' : o![0], size: isVent || !gov ? '-' : tiny ? '3/4 x 1' : SIZES[o![0]], type: isVent ? (i.fn === 'PVRV' ? 'Pressure / vacuum vent' : 'Emergency vent') : tiny ? 'Thermal relief' : pct > 10 ? 'Balanced bellows or pilot' : 'Conventional spring' });
   }
   // Protected items without a valve
-  for (const e of r.equipment) { if (isVessel(e.type) && !psvOf(e.id)) missing.push({ subject: e.tag, text: 'Pressure vessel has no relief valve' }); if (e.type === 'compressor' && !psvOf(e.id)) missing.push({ subject: e.tag, text: 'Compressor discharge has no relief valve' }); if (e.type === 'tank' && !roofOf(e)) for (const q of ['PVRV', 'ERV']) if (!byKey.has(`eq:${e.id}:${q}`)) missing.push({ subject: e.tag, text: q === 'ERV' ? 'Tank has no emergency vent' : 'Tank has no pressure / vacuum vent' }); }
+  for (const e of r.equipment) { if (isVessel(e.type) && !psvOf(e.id)) missing.push({ subject: e.tag, text: 'Pressure vessel has no relief valve' }); if (e.type === 'compressor' && !psvOf(e.id)) missing.push({ subject: e.tag, text: 'Compressor discharge has no relief valve' }); if (isTank(e.type) && !roofOf(e)) for (const q of ['PVRV', 'ERV']) if (!byKey.has(`eq:${e.id}:${q}`)) missing.push({ subject: e.tag, text: q === 'ERV' ? 'Tank has no emergency vent' : 'Tank has no pressure / vacuum vent' }); }
   // Gas that a failed level valve would send past the battery limit
   for (const l of r.lines.filter(q => q.toEq.type === 'bl_out')) { const g = blowby(r, l, 0); if (g) toOthers.push({ valve: g.tag, from: g.vessel.tag, to: l.toEq.service, W: g.W, p: g.p }); }
   const calcs: CalcSheet[] = devs.flatMap(d => d.cases.filter(c => c.status === 'sized').map((c, k) => ({ id: `${d.tag}-${k + 1}`, subject: r.eq.get(d.eqId)!.tag, title: `${d.tag}, ${c.name.charAt(0).toLowerCase()}${c.name.slice(1)}`, ref: d.isVent ? 'API 2000' : p.basis.codes.relief, rows: c.rows, result: d.isVent ? `${f(c.vent!)} Nm3/h of air${c === d.gov ? ', governs' : ''}` : `${f(c.W)} kg/h, ${f(c.area)} mm2${c === d.gov ? `. Governs: ${d.count > 1 ? `${d.count} valves, ` : ''}orifice ${d.orifice}, NPS ${d.size}` : ''}`, warn: c.note })));
@@ -219,8 +220,8 @@ function tankCases(r: Resolved, e: REq, fn: string): ReliefCase[] {
   const d = e.dims, q = (ls: RLine[]) => ls.reduce((s, l) => s + l.stream.flow / l.rho, 0), fill = q(r.lines.filter(l => l.to.eq === e.id)), empty = q(r.lines.filter(l => l.from.eq === e.id)), mk = (key: string, name: string, vent: number, rows: CalcRow[], o: Partial<ReliefCase> = {}): ReliefCase => ({ key, name, status: 'sized', why: '', W: 0, area: 0, T: 0, P1: 0, vent, rows: [...rows, row('Vent capacity', vent, 'Nm3/h air')], ...o });
   const by = (): ReliefCase[] => r.lines.filter(l => l.to.eq === e.id).flatMap(l => { const g = blowby(r, l, 0); if (!g || !g.W) return []; const mw = g.s.mw ?? 20, n = g.W / mw * 22.414, eqv = n * Math.sqrt(mw * (g.s.t + 273.15) / (28.96 * 273.15)); return [mk(`blowby-${g.tag}`, `Gas blowby through ${g.tag}`, eqv, [row(`${g.vessel.tag} pressure`, g.p, 'barg'), row('Installed Cv', g.cv, '', 'Rated Cv of the selected trim'), row('Gas flow', g.W, 'kg/h'), row('Gas volume', n, 'Nm3/h', 'Converted to air by the square root of MW x T')], { W: g.W, phase: 'V', T: g.s.t, note: 'A pressurised vessel drains straight to an atmospheric tank. Consider a let-down drum or a tested low-low level trip.' })]; });
   if (fn === 'PVRV') return [mk('out', 'Out-breathing: filling and warming', C.outBreathing(d.vol, fill, !d.aqueous), [row('Tank volume', d.vol, 'm3'), row('Filling rate', fill, 'm3/h'), row('Volatile product factor', d.aqueous ? 1 : 2), row('Thermal, 0.32 V^0.9', 0.32 * d.vol ** 0.9, 'Nm3/h', 'Latitude below 42 degrees, conservative')]), mk('in', 'In-breathing: emptying and cooling', C.inBreathing(d.vol, empty), [row('Emptying rate', empty, 'm3/h'), row('Thermal, 6.5 V^0.7', 6.5 * d.vol ** 0.7, 'Nm3/h', 'Highest C factor, conservative')])];
-  const Aw = Math.PI * d.D * Math.min(d.H, Math.max(0, 9.14 - e.el)), Q = C.tankFireHeat(Aw, 0.02), T = d.aqueous ? 373 : Math.max(373, e.opT + 333);
-  return [mk('fire', 'External fire', C.emergencyVent(Q, d.latent * 1000, T, d.mwr), [row('Wetted area', Aw, 'm2', 'Shell to 9.14 m above grade'), row('Heat input', Q / 1000, 'kW'), row('Latent heat', d.latent, 'kJ/kg'), row('Boiling temperature', T - 273, 'degC', 'Assumed'), row('Molecular weight', d.mwr, 'kg/kmol')], { common: 'fire', note: 'A frangible roof joint to API 650 can take this duty in place of a vent.' }), ...by()];
+  const flat = e.type === 'tank_h', Aw = flat ? 0.75 * (Math.PI * d.D * d.L + Math.PI * d.D ** 2 / 2) : Math.PI * d.D * Math.min(d.H, Math.max(0, 9.14 - e.el)), Q = C.tankFireHeat(Aw, 0.02), T = d.aqueous ? 373 : Math.max(373, e.opT + 333);
+  return [mk('fire', 'External fire', C.emergencyVent(Q, d.latent * 1000, T, d.mwr), [row('Wetted area', Aw, 'm2', flat ? '75 % of the shell and ends' : 'Shell to 9.14 m above grade'), row('Heat input', Q / 1000, 'kW'), row('Latent heat', d.latent, 'kJ/kg'), row('Boiling temperature', T - 273, 'degC', 'Assumed'), row('Molecular weight', d.mwr, 'kg/kmol')], { common: 'fire', ...(!flat && { note: 'A frangible roof joint to API 650 can take this duty in place of a vent.' }) }), ...by()];
 }
 
 /** Loads that reach the flare together, kg/h */

@@ -14,7 +14,7 @@ const p = (id: string, label: string, x: number, y: number, dir: Dir2, io: Port[
 export const CATALOG: Record<EqType, CatalogEntry> = {
   bl_in: { type: 'bl_in', name: 'Battery limit, incoming', prefix: 'BL', w: 34, h: 12, ports: [p('o', 'Outlet', 17, 0, 'R', 'out')], inputs: [['pmax', 'Maximum source pressure', 'barg', null]] },
   bl_out: { type: 'bl_out', name: 'Battery limit, outgoing', prefix: 'BL', w: 34, h: 12, ports: [p('i', 'Inlet', -17, 0, 'L', 'in')], inputs: [['preq', 'Pressure needed here', 'barg', null]] },
-  tee: { type: 'tee', name: 'Tee / junction', prefix: 'T', w: 3, h: 3, ports: [p('a', 'A', -1.5, 0, 'L'), p('b', 'B', 1.5, 0, 'R'), p('c', 'C', 0, -1.5, 'U'), p('d', 'D', 0, 1.5, 'D')], inputs: [] },
+  tee: { type: 'tee', name: 'Tee / junction', prefix: 'T', w: 3, h: 3, ports: [p('a', 'A', -1.5, 0, 'L'), p('b', 'B', 1.5, 0, 'R'), p('c', 'C', 0, -1.5, 'U'), p('d', 'D', 0, 1.5, 'D')], inputs: [['turn', 'Branches used one at a time (1 = yes)', '', 0]] },
   vessel_v: {
     type: 'vessel_v', name: 'Vertical vessel', prefix: 'V', w: 24, h: 62,
     ports: [p('in', 'Feed', -12, -4, 'L', 'in'), p('gas', 'Vapour outlet', 0, -31, 'U', 'out'), p('liq', 'Liquid outlet', 0, 31, 'D', 'out')],
@@ -34,6 +34,19 @@ export const CATALOG: Record<EqType, CatalogEntry> = {
     type: 'tank', name: 'Storage tank', prefix: 'TK', w: 58, h: 46,
     ports: [p('in', 'Inlet', -29, -14, 'L', 'in'), p('out', 'Outlet', 29, 17, 'R', 'out')],
     inputs: [['D', 'Diameter', 'm', null], ['H', 'Shell height', 'm', null], ['days', 'Storage time', 'days', 1], ['latent', 'Latent heat (fire case)', 'kJ/kg', null], ['mwr', 'Relief vapour MW', 'kg/kmol', null], ['mixers', 'Side-entry mixers', '', 0]],
+  },
+  tank_h: {
+    type: 'tank_h', name: 'Horizontal tank, double wall', prefix: 'TK', w: 70, h: 24,
+    ports: [p('in', 'Inlet', -24, -12, 'U', 'in'), p('out', 'Outlet', 26, 12, 'D', 'out')],
+    inputs: [['h0', 'Saddle height', 'm', 1.2], ['D', 'Diameter', 'm', null], ['L', 'Length', 'm', null], ['days', 'Storage time', 'days', 1], ['latent', 'Latent heat (fire case)', 'kJ/kg', null], ['mwr', 'Relief vapour MW', 'kg/kmol', null]],
+  },
+  load: {
+    type: 'load', name: 'Tanker loading island', prefix: 'LD', w: 50, h: 24, ports: [p('in', 'Product in', -25, 4, 'L', 'in')],
+    inputs: [['bays', 'Bays', '', 1], ['hoses', 'Loading hoses or arms per bay', '', 1]],
+  },
+  unload: {
+    type: 'unload', name: 'Tanker unloading island', prefix: 'UL', w: 50, h: 24, ports: [p('out', 'Product out', 25, 4, 'R', 'out')],
+    inputs: [['bays', 'Bays', '', 1], ['hoses', 'Hoses per bay', '', 2]],
   },
   pump: {
     type: 'pump', name: 'Centrifugal pump', prefix: 'P', w: 18, h: 18,
@@ -68,9 +81,15 @@ export const CATALOG: Record<EqType, CatalogEntry> = {
   filter: {
     type: 'filter', name: 'Filter', prefix: 'F', w: 20, h: 36,
     ports: [p('in', 'Inlet', -10, -6, 'L', 'in'), p('out', 'Outlet', 10, 6, 'R', 'out')],
-    inputs: [['D', 'Inside diameter', 'm', null], ['L', 'Tan-tan length', 'm', 1.5], ['flux', 'Design flux', 'm3/h.m2', 5], ['mwr', 'Relief vapour MW', 'kg/kmol', 18], ['latent', 'Latent heat (fire case)', 'kJ/kg', 2200]],
+    inputs: [['D', 'Inside diameter', 'm', null], ['L', 'Tan-tan length', 'm', 1.5], ['rate', 'Flow per metre of element', 'm3/h', null], ['relax', 'Relaxation chamber after it', 'm3', 0], ['flux', 'Design flux', 'm3/h.m2', 5], ['mwr', 'Relief vapour MW', 'kg/kmol', 18], ['latent', 'Latent heat (fire case)', 'kJ/kg', 2200]],
   },
 };
+/** What the filter is: a plain cartridge filter, or one of the two aviation fuel types */
+export const FILTERS = ['Cartridge filter', 'Micronic filter, EI 1590', 'Filter / water separator, EI 1581'] as const;
+export const filterKind = (e: { type: EqType; params: Record<string, number> }): 0 | 1 | 2 => e.type === 'filter' && (e.params.kind === 1 || e.params.kind === 2) ? e.params.kind : 0;
+/** Sizing inputs that matter for this item */
+export const inputsOf = (e: { type: EqType; params: Record<string, number> }) => CATALOG[e.type].inputs.filter(([k]) => e.type !== 'filter' || (filterKind(e) ? k !== 'flux' : k !== 'rate' && k !== 'relax'));
+export const typeName = (e: { type: EqType; params: Record<string, number> }) => filterKind(e) ? FILTERS[filterKind(e)] : CATALOG[e.type].name;
 export const entry = (t: EqType) => CATALOG[t];
 export const port = (t: EqType, id: string) => CATALOG[t].ports.find(q => q.id === id) ?? CATALOG[t].ports[0];
 /** Port as drawn: a tank with a low inlet has it near the bottom */
@@ -95,6 +114,9 @@ export function localNozzles(t: EqType, d: D): Nozzle[] {
     case 'vessel_h': return [n('in', -0.4 * d.L, 0, d.h0 + d.D + 0.2, U), n('gas', 0.38 * d.L, 0, d.h0 + d.D + 0.2, U), n('liq', 0.4 * d.L, 0, d.h0 - 0.2, Dn), n('water', -0.05 * d.L, 0, d.h0 - 0.2, Dn)];
     case 'column': return [n('feed', -r - 0.2, 0, d.h0 + 0.5 * d.L, Xm), n('ovhd', 0, 0, d.h0 + d.L + d.D / 4 + 0.2, U), n('reflux', r + 0.2, 0, d.h0 + d.L - 0.8, X), n('rb_in', 0, r + 0.2, d.h0 + 2.6, Y), n('rb_out', 0, r + 0.2, d.h0 + 0.4, Y), n('btms', r + 0.25, 0, d.h0 - 1, X)];
     case 'tank': return [n('in', -r - 0.2, 0, d.zin ?? d.H - 0.6, Xm), n('out', r + 0.2, 0, 0.85, X)];
+    case 'tank_h': return [n('in', -0.35 * d.L, 0, d.h0 + d.D + 0.25, U), n('out', 0.4 * d.L, 0, d.h0 - 0.2, Dn)];
+    case 'load': return [n('in', -2.2, 0, 0.85, Xm)];
+    case 'unload': return [n('out', 2.2, 0, 0.85, X)];
     case 'pump': return [n('suc', -0.95, 0, 0.85, Xm), n('dis', -0.6, 0, 1.25, U)];
     case 'compressor': return [n('suc', -d.L / 4, 0, d.H + 0.15, U), n('dis', d.L / 4, 0, d.H + 0.15, U)];
     case 'hx': return [n('tb_l', -d.L / 2 + 0.3, 0, d.h0 + d.D + 0.2, U), n('tb_r', -d.L / 2 + 0.3, 0, d.h0 - 0.2, Dn), n('sh_t', 0.32 * d.L, 0, d.h0 + d.D + 0.2, U), n('sh_b', -0.15 * d.L, 0, d.h0 - 0.2, Dn)];
@@ -114,6 +136,8 @@ export function localBoxes(t: EqType, d: D): Box[] {
     case 'reactor': return [c(r + 0.1, r + 0.1, 0, d.h0 + d.L + 0.1 * d.D), c(0.3, 0.3, d.h0 + d.L, d.h0 + d.L + d.D / 4 + 1.4)];
     case 'vessel_h': return [c(d.L / 2 + d.D / 4, r, d.h0, d.h0 + d.D), c(0.25, r * 0.9, 0, d.h0, -0.28 * d.L), c(0.25, r * 0.9, 0, d.h0, 0.24 * d.L)];
     case 'tank': return [c(r, r, 0, d.H + (d.rh ?? d.D * 0.08))];
+    case 'tank_h': return [c(d.L / 2, r, d.h0, d.h0 + d.D), c(0.25, r * 0.9, 0, d.h0, -0.28 * d.L), c(0.25, r * 0.9, 0, d.h0, 0.24 * d.L)];
+    case 'load': case 'unload': return [c(2, 0.6, 0, 2.2), c(d.L / 2, d.W / 2, 5.2, 5.6)];
     case 'pump': return [c(0.9, 0.4, 0, 1.15)];
     case 'compressor': return [c(d.L / 2, d.W / 2, 0, d.H)];
     case 'hx': return [c(d.L / 2 + 0.3, r, d.h0, d.h0 + d.D), c(0.2, r * 0.9, 0, d.h0, -0.3 * d.L), c(0.2, r * 0.9, 0, d.h0, 0.2 * d.L)];

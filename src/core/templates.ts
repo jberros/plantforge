@@ -20,7 +20,7 @@ const L = (flow: number, t: number, p: number, rho: number, mu: number, comp: St
 const V = (flow: number, t: number, p: number, mw: number, z: number, mu: number, comp: Stream['comp']): Stream => ({ phase: 'V', flow, t, p, mw, z, mu, comp });
 const M = (flow: number, t: number, p: number, rho: number, mu: number, comp: Stream['comp']): Stream => ({ phase: 'M', flow, t, p, rho, mu, comp });
 
-const base = (o: { name: string; number: string; industry: Industry; unit: string; area: number; description: string; rack: Project['rack']; equipment: Equipment[]; lines: Line[]; farm?: Project['farm'] }): Project => applyRules({
+const base = (o: { name: string; number: string; industry: Industry; unit: string; area: number; description: string; rack: Project['rack']; equipment: Equipment[]; lines: Line[]; farm?: Project['farm']; avia?: Project['avia']; basis?: Basis }): Project => applyRules({
   schema: 1, id: crypto.randomUUID(), client: 'Client name', contractor: 'Contractor name', location: 'Site location', phase: 'FEED', basis: basis(), instruments: [], docs: {}, updated: new Date().toISOString(), ...o,
 });
 
@@ -180,6 +180,37 @@ export const tankFarm = () => base({
   farm: { bunds: [{ id: 'B1', name: 'Crude tank bund', tanks: ['TK-401', 'TK-402'] }, { id: 'B2', name: 'Product tank bund', tanks: ['TK-403', 'TK-404'] }] },
 });
 
+const JET = 'Jet A-1', AV = 'Avgas 100LL', jet = (m3: number, p: number) => liq(m3 * 800, JET, p, 800, 1.6, 0.01), av = (m3: number, p: number) => liq(m3 * 715, AV, p, 715, 0.6, 0.35);
+/** Airport fuel depot: Jet A-1 and Avgas storage, filtration, apron hydrant system and tanker loading */
+export const airport = () => base({
+  name: 'Airport fuel depot and hydrant system', number: 'PF-5001', industry: 'Aviation fuel', unit: 'Unit 500, Aviation fuel', area: 500,
+  description: 'Jet A-1 arrives by pipeline and by road tanker. It passes a micronic filter and a filter / water separator into three fixed roof tanks with sloped floors and floating suction. After settling and release, two pump sets deliver it through filter / water separators to the hydrant system on the apron, where dispensers connect the pits to the aircraft. A third pump set loads refuelling trucks. Avgas 100LL arrives by road tanker, is stored in two horizontal double-wall tanks, and is filtered again when a refuelling truck is loaded.',
+  rack: { e0: 2, e1: 150, n: 60, width: 6, el: 5.5 }, basis: basis({ site: 'Airport, open terrain', ambientMin: 5, ambientMax: 32, ambientDesign: 28, codes: { ...basis().codes, piping: 'ASME B31.3' } }),
+  equipment: mkEq([
+    ['BL-501', 'bl_in', 'Jet A-1 from pipeline', 46, 153, 0, 61, 5.5], ['BL-502', 'bl_out', 'Jet A-1 to apron hydrants', 792, 140, 154, 61, 5.5, 180],
+    ['UL-501', 'unload', 'Jet A-1 road tanker unloading', 50, 250, 16, 20, 0, 0, { bays: 1, hoses: 1 }], ['P-501', 'pump', 'Jet A-1 unloading pumps', 122, 254, 34, 34, 0, 90, { eff: 70 }, { spared: true }],
+    ['T-501', 'tee', 'Jet A-1 receipt header', 132, 153, 30, 60, 6.7], ['F-501', 'filter', 'Jet A-1 receipt, micronic filter', 164, 159, 42, 48, 0, 0, { kind: 1 }, { designP: 10 }], ['F-502', 'filter', 'Jet A-1 receipt, filter / water separator', 206, 171, 50, 48, 0, 0, { kind: 2, relax: 3 }, { designP: 10 }],
+    ['T-502', 'tee', 'Jet A-1 to any tank', 246, 177, 58, 61.5, 6.7],
+    ['TK-501', 'tank', 'Jet A-1 tank', 304, 80, 34, 94, 0, 0, { D: 16, H: 12.5 }], ['TK-502', 'tank', 'Jet A-1 tank', 304, 160, 60, 94, 0, 0, { D: 16, H: 12.5 }], ['TK-503', 'tank', 'Jet A-1 tank', 304, 240, 86, 94, 0, 0, { D: 16, H: 12.5 }],
+    ['T-503', 'tee', 'Jet A-1 from any tank', 372, 177, 74, 74, 0.85], ['T-504', 'tee', 'Jet A-1 pump suction header', 398, 177, 84, 52, 0.85],
+    ['P-502', 'pump', 'Hydrant pumps, first pair', 440, 120, 76, 44, 0, 90, { eff: 76 }, { spared: true }], ['P-503', 'pump', 'Hydrant pumps, second pair', 440, 210, 86, 44, 0, 90, { eff: 76 }, { spared: true }], ['P-504', 'pump', 'Refueller loading pumps', 440, 296, 96, 44, 0, 90, { eff: 72 }, { spared: true }],
+    ['F-503', 'filter', 'Hydrant delivery, filter / water separator', 510, 100, 108, 48, 0, 0, { kind: 2 }, { designP: 13 }], ['F-504', 'filter', 'Hydrant delivery, filter / water separator', 510, 190, 116, 48, 0, 0, { kind: 2 }, { designP: 13 }], ['F-505', 'filter', 'Refueller loading, filter / water separator', 510, 276, 104, 30, 0, 0, { kind: 2, relax: 1 }, { designP: 10 }],
+    ['T-505', 'tee', 'Jet A-1 hydrant supply header', 580, 140, 130, 61, 6.7], ['LD-501', 'load', 'Jet A-1 refueller loading', 700, 278, 136, 20, 0, 0, { bays: 1 }],
+    ['UL-502', 'unload', 'Avgas road tanker unloading', 50, 400, 126, 112, 0, 0, { bays: 1, hoses: 1 }], ['P-505', 'pump', 'Avgas unloading pump', 126, 404, 142, 98, 0, 0, { eff: 55 }], ['F-506', 'filter', 'Avgas receipt, micronic filter', 172, 396, 148, 88, 0, 0, { kind: 1, relax: 0.3 }, { designP: 10 }],
+    ['T-506', 'tee', 'Avgas to either tank', 220, 402, 138, 84, 3.6], ['TK-504', 'tank_h', 'Avgas tank', 300, 366, 122, 90, 0, 0, { D: 2.6, L: 9.5 }], ['TK-505', 'tank_h', 'Avgas tank', 300, 440, 122, 80, 0, 0, { D: 2.6, L: 9.5 }],
+    ['T-507', 'tee', 'Avgas from either tank', 384, 406, 132, 78, 0.6], ['P-506', 'pump', 'Avgas loading pump', 440, 406, 140, 74, 0, 0, { eff: 55 }], ['F-507', 'filter', 'Avgas loading, filter / water separator', 510, 396, 150, 74, 0, 0, { kind: 2, relax: 0.3 }, { designP: 10 }], ['LD-502', 'load', 'Avgas refueller loading', 700, 398, 176, 84, 0, 0, { bays: 1 }],
+  ]).map(e => e.type === 'tee' && ['T-502', 'T-503', 'T-506', 'T-507'].includes(e.tag) ? { ...e, params: { turn: 1 } } : e),
+  lines: mkLn([
+    [1, 'BL-501.o', 'T-501.a', 'PL', jet(300, 5)], [2, 'UL-501.out', 'P-501.suc', 'PL', jet(100, 0.05)], [3, 'P-501.dis', 'T-501.d', 'PL', jet(100, 5)], [4, 'T-501.b', 'F-501.in', 'PL', jet(400, 4.6)], [5, 'F-501.out', 'F-502.in', 'PL', jet(400, 4.2)], [6, 'F-502.out', 'T-502.a', 'PL', jet(400, 3.8)],
+    [7, 'T-502.c', 'TK-501.in', 'PL', jet(400, 2)], [8, 'T-502.b', 'TK-502.in', 'PL', jet(400, 2)], [9, 'T-502.d', 'TK-503.in', 'PL', jet(400, 2)], [10, 'TK-501.out', 'T-503.c', 'PL', jet(864, 0.6)], [11, 'TK-502.out', 'T-503.a', 'PL', jet(864, 0.6)], [12, 'TK-503.out', 'T-503.d', 'PL', jet(864, 0.6)], [13, 'T-503.b', 'T-504.a', 'PL', jet(864, 0.55)],
+    [14, 'T-504.c', 'P-502.suc', 'PL', jet(360, 0.5)], [15, 'T-504.d', 'P-503.suc', 'PL', jet(360, 0.5)], [16, 'T-504.b', 'P-504.suc', 'PL', jet(144, 0.5)], [17, 'P-502.dis', 'F-503.in', 'PL', jet(360, 9.5)], [18, 'P-503.dis', 'F-504.in', 'PL', jet(360, 9.5)], [19, 'P-504.dis', 'F-505.in', 'PL', jet(144, 6)],
+    [20, 'F-503.out', 'T-505.c', 'PL', jet(360, 9), { cls: 'A3K' }], [21, 'F-504.out', 'T-505.d', 'PL', jet(360, 9), { cls: 'A3K' }], [22, 'T-505.b', 'BL-502.i', 'PL', jet(720, 8.8), { cls: 'A3K' }], [23, 'F-505.out', 'LD-501.in', 'PL', jet(144, 4.3), { cls: 'A3K' }],
+    [24, 'UL-502.out', 'P-505.suc', 'PL', av(30, 0.05)], [25, 'P-505.dis', 'F-506.in', 'PL', av(30, 3.5)], [26, 'F-506.out', 'T-506.a', 'PL', av(30, 3)], [27, 'T-506.c', 'TK-504.in', 'PL', av(30, 1)], [28, 'T-506.d', 'TK-505.in', 'PL', av(30, 1)], [29, 'TK-504.out', 'T-507.c', 'PL', av(30, 0.1)], [30, 'TK-505.out', 'T-507.d', 'PL', av(30, 0.1)], [31, 'T-507.b', 'P-506.suc', 'PL', av(30, 0.08)], [32, 'P-506.dis', 'F-507.in', 'PL', av(30, 5)], [33, 'F-507.out', 'LD-502.in', 'PL', av(30, 3.4), { cls: 'A3K' }],
+  ]),
+  farm: { bunds: [{ id: 'B1', name: 'Jet A-1 tank bund', tanks: ['TK-501', 'TK-502', 'TK-503'] }] },
+  avia: { daily: { jet: 1200, avgas: 8 }, hydrant: { source: 'BL-502', e: -100, n: 200, together: 4, stands: [1, 2, 3, 4].map(i => ({ id: `S${i}`, name: String(i), code: 'C' as const })).concat([5, 6, 7].map(i => ({ id: `S${i}`, name: String(i), code: 'E' as never }))) } },
+});
+
 export const blank = (): Project => base({
   name: 'New project', number: 'PF-0001', industry: 'Oil & Gas', unit: 'Unit 100', area: 100, description: 'Describe the process here.',
   rack: { e0: 2, e1: 52, n: 20, width: 6, el: 5.5 }, equipment: [], lines: [],
@@ -190,5 +221,6 @@ export const TEMPLATES: { id: string; industry: string; name: string; make: () =
   { id: 'pc', industry: 'Petrochemicals', name: 'Benzene / toluene splitter', make: petrochem },
   { id: 'ch', industry: 'Chemicals', name: 'Sodium acetate reaction unit', make: chemical },
   { id: 'tf', industry: 'Oil & Gas', name: 'Crude and product tank farm', make: tankFarm },
+  { id: 'av', industry: 'Aviation fuel', name: 'Airport fuel depot and hydrant system', make: airport },
   { id: 'new', industry: 'Any', name: 'Blank project', make: blank },
 ];

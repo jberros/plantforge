@@ -1,7 +1,7 @@
 /** Fire protection design: hazards, fire zones, firewater and foam demand, ring main, pumps, tanks, foam, sprinklers and detection.
  *  Rates follow common NFPA 11, 13, 15, 20, 24 and API 2030 values. The fire engineer confirms them against the editions in force. */
 import type { BuildingUse, FireBuilding, FireConfig, FireItem, FireKind, Hazard, Project, Vec3 } from './types';
-import { isNode } from './types';
+import { isIsland, isNode } from './types';
 import { resolve, type CalcSheet, type REq, type RLine } from './resolve';
 import { spareOffset } from './piping';
 import { nextMotor, od, wall, npsLabel } from './data';
@@ -63,13 +63,15 @@ function hazardOf(e: REq, lines: RLine[], cfg: FireConfig, p: Project): HazardEq
   const top = ls[0] ?? { h: 'none' as Hazard, why: 'no lines connected' }, hazard = cfg.hazard?.[e.id] ?? top.h, d = e.dims, zt = Math.max(...e.boxes.map(b => b.max[2]));
   const liquid = ls.some(x => x.h !== 'none' && x.l.stream.phase !== 'V') || (hazard !== 'none' && top.h === 'none');
   let area = 0, rate = rule(p, 'fire.shell'), basis = '';
-  if (e.type === 'vessel_h') { area = Math.PI * d.D * d.L + 2.17 * d.D ** 2; basis = 'whole shell and heads'; }
+  if (e.type === 'tank_h') { area = Math.PI * d.D * d.L + Math.PI * d.D ** 2 / 2; basis = 'whole shell and ends'; }
+  else if (isIsland(e.type)) { area = d.L * d.W; basis = 'tanker bays, spray from the canopy'; }
+  else if (e.type === 'vessel_h') { area = Math.PI * d.D * d.L + 2.17 * d.D ** 2; basis = 'whole shell and heads'; }
   else if (e.type === 'hx') { area = (Math.PI * d.D * d.L + 1.57 * d.D ** 2) * (d.shells ?? 1); basis = 'whole shell and heads'; }
   else if (['vessel_v', 'column', 'reactor', 'filter'].includes(e.type)) { const z0 = e.el + (d.h0 ?? 1), wet = Math.max(0, Math.min(d.L, 12 - z0)); area = Math.PI * d.D * wet + 1.084 * d.D ** 2 * (wet >= d.L ? 2 : 1); basis = wet < d.L ? 'shell up to 12 m above grade' : 'whole shell and heads'; }
   else if (e.type === 'pump') { area = 3 * 2 * (e.spared ? 2 : 1); rate = rule(p, 'fire.machine'); basis = e.spared ? 'both baseplates plus 0.6 m around' : 'baseplate plus 0.6 m around'; }
   else if (e.type === 'compressor') { area = (d.L + 1.2) * (d.W + 1.2); rate = rule(p, 'fire.machine'); basis = 'skid plus 0.6 m around'; }
   else if (e.type === 'aircooler') { area = d.L * d.W; basis = 'plan area'; }
-  const sprayAuto = hazard === 'flammable' && area > 0 && (e.type === 'compressor' || liquid && e.type !== 'aircooler'), spray = area > 0 && hazard !== 'none' && (cfg.spray?.[e.id] ?? sprayAuto);
+  const sprayAuto = isIsland(e.type) ? hazard !== 'none' : hazard === 'flammable' && area > 0 && (e.type === 'compressor' || liquid && e.type !== 'aircooler'), spray = area > 0 && hazard !== 'none' && (cfg.spray?.[e.id] ?? sprayAuto);
   let n = Math.max(e.type === 'pump' ? (e.spared ? 4 : 2) : 4, Math.ceil(area / 4.5)); const need = area * rate; while (need / n / Math.sqrt(NOZZLE_P) > 116) n++;
   const K = K_SPRAY.find(k => k >= need / n / Math.sqrt(NOZZLE_P)) ?? 116;
   return { eq: e, hazard, auto: top.h, why: top.why, liquid, rect: footprint(e), spray, sprayAuto, area, rate, sprayBasis: basis, nozzles: n, K, flow: Math.round(n * K * Math.sqrt(NOZZLE_P)), top: zt };
@@ -253,7 +255,7 @@ export function autoItems(p: Project, hazards: HazardEq[], zones: FireZone[], R:
   const wide = (h: HazardEq) => h.eq.type === 'tank' ? bundRect(h.eq) : h.rect, corners = (h: HazardEq, g: number) => { const w = grow(wide(h), h.eq.type === 'tank' ? 1.5 : g); return ([[w.x0, w.y0], [w.x1, w.y0], [w.x0, w.y1], [w.x1, w.y1]] as [number, number][]).filter(q => open(...q) && Math.abs(q[1] - rk.n) > hw2 + 0.5); };
   const cover = (kind: FireKind, targets: HazardEq[], range: number, pts: [number, number][]) => { const from = (h: HazardEq) => kind === 'powder' ? wide(h) : h.rect; let left = [...targets]; const pool = [...pts]; while (left.length && pool.length) { const c = pool.map(q => ({ q, v: left.filter(h => gapP(from(h), ...q) <= range).length, d: left.reduce((s, h) => s + gapP(from(h), ...q), 0) })).sort((a, b) => b.v - a.v || a.d - b.d)[0]; if (!c.v) break; put(kind, ...c.q); left = left.filter(h => gapP(from(h), ...c.q) > range); pool.splice(pool.indexOf(c.q), 1); } };
   cover('hose_reel', hot.length ? hot : hazards, 28, cols); cover('powder', hot, 14, [...cols.map(([e, y]) => [e + 1.2, y] as [number, number]), ...hazards.flatMap(h => corners(h, 2.5))]); cover('powder', hazards.filter(h => h.hazard === 'none' && !o.some(i => i.kind === 'powder' && gapP(h.rect, i.e, i.n) <= 23)), 22, cols.map(([e, y]) => [e + 1.2, y] as [number, number]));
-  for (const z of zones) { const h = z.items.find(q => ['pump', 'compressor', 'heater', 'tank'].includes(q.eq.type)); if (h) { const c = corners(h, 4)[0]; if (c) put('wheeled', ...c); } }
+  for (const z of zones) { const h = z.items.find(q => ['pump', 'compressor', 'heater', 'tank', 'load', 'unload'].includes(q.eq.type)); if (h) { const c = corners(h, 4)[0]; if (c) put('wheeled', ...c); } }
   // Detection
   for (const z of zones) { const g = grow(z.rect, z.tank ? 1 : 3), c: [number, number][] = [[g.x0, g.y0], [g.x1, g.y1], [g.x0, g.y1], [g.x1, g.y0]], ok = c.filter(q => open(...q) && Math.abs(q[1] - rk.n) > hw2 + 0.3); for (const q of (ok.length >= 3 ? ok : c).slice(0, 3)) put('flame', ...q); const m = mid(z.rect); put('siren', m[0], m[1] > rk.n ? g.y1 : g.y0); }
   for (const h of hot) { const m = mid(h.rect), two = ['pump', 'compressor', 'tank'].includes(h.eq.type), w = h.eq.type === 'tank' ? grow(bundRect(h.eq), -0.6) : grow(h.rect, 1); put('gas', m[0], w.y0); if (two) put('gas', m[0], w.y1); }

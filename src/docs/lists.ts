@@ -1,6 +1,6 @@
 /** Lists and schedules extracted from the model. */
 import type { Project } from '../core/types';
-import { isNode } from '../core/types';
+import { isNode, isTank } from '../core/types';
 import { resolve, rhoOf, type REq } from '../core/resolve';
 import { legs, mto, piping, pumpItems } from '../core/piping';
 import { handBom } from '../core/isoedit';
@@ -9,6 +9,7 @@ import { turndown } from '../core/valve';
 import { fluid, npsLabel, pipeClass, PIPE_CLASSES } from '../core/data';
 import { sig } from '../core/calc';
 import { contingencies, relief } from '../core/relief';
+import { auxiliaries } from '../core/avia';
 import { CATALOG, isRotating, isVessel } from '../core/catalog';
 import { instTag, trips } from '../core/rules';
 import { table, note, type Doc } from './doc';
@@ -17,7 +18,7 @@ import { inPhase, docNumber, pidKey } from './register';
 
 const f = sig, r1 = (x: number) => Math.round(x * 10) / 10;
 export const majors = (p: Project): REq[] => resolve(p).equipment.filter(e => !isNode(e.type));
-export const designText = (e: REq) => e.type === 'tank' ? `Atmospheric / ${e.dt}` : e.sides ? e.sides.map(s => `${f(s.dp)} / ${s.dt}`).join('; ') : `${f(e.dp)} / ${e.dt}`;
+export const designText = (e: REq) => isTank(e.type) ? `Atmospheric / ${e.dt}` : e.sides ? e.sides.map(s => `${f(s.dp)} / ${s.dt}`).join('; ') : `${f(e.dp)} / ${e.dt}`;
 
 export const equipmentList = (p: Project): Doc => ({ key: 'EQL', title: 'Equipment list', landscape: true, blocks: [table(
   ['Tag', 'Service', 'Type', 'Size / rating', 'Operating barg / degC', 'Design barg / degC', 'Material', 'Motor kW', 'Empty t', 'Operating t', 'P&ID'],
@@ -75,6 +76,7 @@ export function loads(p: Project): Load[] {
     else if (e.type === 'tank' && e.dims.mixers) for (let i = 0; i < e.dims.mixers; i++) add(`${e.tag}-M${'ABCDEFGH'[i] ?? i + 1}`, `${e.service}, side-entry mixer`, e.motor, e.absorbed, 'Continuous', e.id);
     else if (e.type === 'reactor') add(`${e.tag}-M`, `${e.service}, agitator`, e.motor, e.absorbed, 'Continuous', e.id);
   }
+  for (const a of auxiliaries(p)) if (a.motor) add(a.tag, a.what, a.motor, a.motor * 0.75, 'Continuous', undefined, a.group !== 'Hydrant system');
   const fx = fire(p), u = fx.station.pumps; for (let i = 0; i < u.duty; i++) add(`P-F${p.area + 1 + 2 * i}`, 'Electric fire pump', u.motor, u.motor * 0.9, 'Fire only'); add(`P-F${p.area + 9}`, 'Jockey pump', u.jockey.motor, u.jockey.motor * 0.8, 'Continuous');
   if (p.lines.length) { add('LP-1', 'Lighting and small power', 30, 30, 'Allowance', undefined, false); add('UPS-1', 'Control and safety systems UPS', 20, 20, 'Allowance', undefined, false); if (fx.zones.length) add('FGP-1', 'Fire and gas panel', 5, 3, 'Allowance', undefined, false); }
   return o;
@@ -94,7 +96,7 @@ export const cableSchedule = (p: Project): Doc => ({ key: 'CABLE', title: 'Power
   })), note('First estimate: ampacity for multicore XLPE in air with 0.8 grouping factor, 3 % running volt drop. The switchroom is assumed at the west end of the pipe rack. Short-circuit withstand and motor starting are not checked. MV cables need separate sizing.')] });
 
 export const foundationList = (p: Project): Doc => { const q = 0.613 * p.basis.windSpeed ** 2 / 1e6; return { key: 'FDN', title: 'Foundation loading schedule', landscape: true, blocks: [table(['Tag', 'Service', 'East', 'North', 'Base EL', 'Empty kN', 'Operating kN', 'Hydrotest kN', 'Wind shear kN', 'Wind moment kN.m', 'Minimum bearing area m2'],
-  majors(p).map(e => { const b = e.boxes, w = Math.max(...b.map(x => x.max[0] - x.min[0])), d = Math.max(...b.map(x => x.max[1] - x.min[1])), ht = Math.max(...b.map(x => x.max[2])) - e.el, face = Math.max(w, d) * ht, shape = ['vessel_v', 'column', 'tank', 'reactor', 'filter'].includes(e.type) ? 0.7 : 1.2, V = q * 1000 * shape * face, g = 9.81 / 1000, W = Math.max(e.massOp, isVessel(e.type) || e.type === 'tank' ? e.massTest : 0) * g; return [e.fullTag, e.service, e.e, e.n, e.el, Math.round(e.massEmpty * g), Math.round(e.massOp * g), Math.round(e.massTest * g), Math.round(V), Math.round(V * ht / 2), r1(W / (p.basis.soilBearing * 0.85))]; }).concat(fire(p).station.tanks.map(t => { const g = 9.81 / 1000, em = Math.PI * t.D * (t.H + t.D / 2) * 0.007 * 7850 * 1.15, full = em + Math.PI * t.D ** 2 / 4 * t.H * 1000, V = q * 1000 * 0.7 * t.D * t.H; return [t.tag, 'Fire water tank', t.e, t.n, 0, Math.round(em * g), Math.round(full * g), Math.round(full * g), Math.round(V), Math.round(V * t.H / 2), r1(full * g / (p.basis.soilBearing * 0.85))]; }))),
+  majors(p).map(e => { const b = e.boxes, w = Math.max(...b.map(x => x.max[0] - x.min[0])), d = Math.max(...b.map(x => x.max[1] - x.min[1])), ht = Math.max(...b.map(x => x.max[2])) - e.el, face = Math.max(w, d) * ht, shape = ['vessel_v', 'column', 'tank', 'reactor', 'filter'].includes(e.type) ? 0.7 : 1.2, V = q * 1000 * shape * face, g = 9.81 / 1000, W = Math.max(e.massOp, isVessel(e.type) || isTank(e.type) ? e.massTest : 0) * g; return [e.fullTag, e.service, e.e, e.n, e.el, Math.round(e.massEmpty * g), Math.round(e.massOp * g), Math.round(e.massTest * g), Math.round(V), Math.round(V * ht / 2), r1(W / (p.basis.soilBearing * 0.85))]; }).concat(fire(p).station.tanks.map(t => { const g = 9.81 / 1000, em = Math.PI * t.D * (t.H + t.D / 2) * 0.007 * 7850 * 1.15, full = em + Math.PI * t.D ** 2 / 4 * t.H * 1000, V = q * 1000 * 0.7 * t.D * t.H; return [t.tag, 'Fire water tank', t.e, t.n, 0, Math.round(em * g), Math.round(full * g), Math.round(full * g), Math.round(V), Math.round(V * t.H / 2), r1(full * g / (p.basis.soilBearing * 0.85))]; }))),
   note(`Static wind pressure at ${p.basis.windSpeed} m/s without height, gust or dynamic factors. Seismic loads are not included. Bearing area uses ${p.basis.soilBearing} kPa allowable with 15 % allowance for footing weight, vertical load only. Weights are estimates until vendor data are received. Tank loads act on the full tank base.`)] }; };
 
 export const utilitySummary = (p: Project): Doc => { const r = resolve(p), u = r.lines.filter(l => fluid(l.fluid).utility && r.eq.get(l.from.eq)?.type === 'bl_in'); return { key: 'UTIL', title: 'Utility summary', blocks: [

@@ -1,0 +1,3623 @@
+{
+ "schema": 1,
+ "id": "2017e332-9e90-490e-8126-263dad7ecf17",
+ "client": "Client name",
+ "contractor": "Contractor name",
+ "location": "Site location",
+ "phase": "FEED",
+ "basis": {
+  "site": "Airport, open terrain",
+  "ambientMin": 5,
+  "ambientMax": 32,
+  "ambientDesign": 28,
+  "windSpeed": 45,
+  "seismic": "To be confirmed for site",
+  "soilBearing": 150,
+  "corrosionAllowance": 3,
+  "designLife": 25,
+  "codes": {
+   "vessels": "ASME BPVC VIII-1",
+   "piping": "ASME B31.3",
+   "tanks": "API 650",
+   "pumps": "API 610",
+   "exchangers": "TEMA R / API 660",
+   "electrical": "IEC",
+   "relief": "API 520 / 521"
+  },
+  "voltageMV": 6600,
+  "voltageLV": 400,
+  "frequency": 50,
+  "northDeg": 0
+ },
+ "instruments": [
+  {
+   "id": "i5",
+   "fn": "PG",
+   "loop": "501",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L3"
+   },
+   "service": "Jet A-1 unloading pumps, discharge pressure",
+   "auto": true
+  },
+  {
+   "id": "i10",
+   "fn": "PG",
+   "loop": "502",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L17"
+   },
+   "service": "Hydrant pumps, first pair, discharge pressure",
+   "auto": true
+  },
+  {
+   "id": "i15",
+   "fn": "PG",
+   "loop": "503",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L18"
+   },
+   "service": "Hydrant pumps, second pair, discharge pressure",
+   "auto": true
+  },
+  {
+   "id": "i20",
+   "fn": "PG",
+   "loop": "504",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L19"
+   },
+   "service": "Refueller loading pumps, discharge pressure",
+   "auto": true
+  },
+  {
+   "id": "i25",
+   "fn": "PG",
+   "loop": "505",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L25"
+   },
+   "service": "Avgas unloading pump, discharge pressure",
+   "auto": true
+  },
+  {
+   "id": "i30",
+   "fn": "PG",
+   "loop": "506",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L32"
+   },
+   "service": "Avgas loading pump, discharge pressure",
+   "auto": true
+  },
+  {
+   "id": "i35",
+   "fn": "FT",
+   "loop": "508",
+   "loc": "field",
+   "on": {
+    "kind": "line",
+    "id": "L1"
+   },
+   "service": "Jet A-1 from pipeline, flow",
+   "auto": true
+  },
+  {
+   "id": "i36",
+   "fn": "FI",
+   "loop": "508",
+   "loc": "dcs",
+   "on": {
+    "kind": "line",
+    "id": "L1"
+   },
+   "service": "Jet A-1 from pipeline, flow",
+   "auto": true
+  },
+  {
+   "id": "i38",
+   "fn": "FT",
+   "loop": "509",
+   "loc": "field",
+   "on": {
+    "kind": "line",
+    "id": "L22"
+   },
+   "service": "Jet A-1 to apron hydrants, flow",
+   "auto": true
+  },
+  {
+   "id": "i39",
+   "fn": "FQI",
+   "loop": "509",
+   "loc": "dcs",
+   "on": {
+    "kind": "line",
+    "id": "L22"
+   },
+   "service": "Jet A-1 to apron hydrants, flow and total",
+   "auto": true
+  },
+  {
+   "id": "i47",
+   "fn": "HS",
+   "loop": "512",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "UL-501"
+   },
+   "service": "UL-501 deadman handle and emergency stop",
+   "auto": true
+  },
+  {
+   "id": "i48",
+   "fn": "HZA",
+   "loop": "512",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "UL-501"
+   },
+   "service": "UL-501 deadman released or emergency stop",
+   "auto": true
+  },
+  {
+   "id": "i49",
+   "fn": "XZT",
+   "loop": "513",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "UL-501"
+   },
+   "service": "UL-501 earthing clamp",
+   "auto": true
+  },
+  {
+   "id": "i50",
+   "fn": "XZA",
+   "loop": "513",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "UL-501"
+   },
+   "service": "UL-501 earthing not proved",
+   "auto": true
+  },
+  {
+   "id": "i51",
+   "fn": "PSV",
+   "loop": "514",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "F-501"
+   },
+   "service": "F-501 overpressure protection",
+   "auto": true
+  },
+  {
+   "id": "i54",
+   "fn": "PDT",
+   "loop": "515",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "F-501"
+   },
+   "service": "F-501 differential pressure",
+   "auto": true
+  },
+  {
+   "id": "i55",
+   "fn": "PDI",
+   "loop": "515",
+   "loc": "dcs",
+   "on": {
+    "kind": "eq",
+    "id": "F-501"
+   },
+   "service": "F-501 differential pressure",
+   "auto": true
+  },
+  {
+   "id": "i56",
+   "fn": "SP",
+   "loop": "516",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L4"
+   },
+   "service": "F-501 inlet sample point",
+   "auto": true
+  },
+  {
+   "id": "i57",
+   "fn": "SP",
+   "loop": "517",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L5"
+   },
+   "service": "F-501 outlet sample point",
+   "auto": true
+  },
+  {
+   "id": "i58",
+   "fn": "PSV",
+   "loop": "518",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "F-502"
+   },
+   "service": "F-502 overpressure protection",
+   "auto": true
+  },
+  {
+   "id": "i61",
+   "fn": "PDT",
+   "loop": "519",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "F-502"
+   },
+   "service": "F-502 differential pressure",
+   "auto": true
+  },
+  {
+   "id": "i62",
+   "fn": "PDI",
+   "loop": "519",
+   "loc": "dcs",
+   "on": {
+    "kind": "eq",
+    "id": "F-502"
+   },
+   "service": "F-502 differential pressure",
+   "auto": true
+  },
+  {
+   "id": "i63",
+   "fn": "SP",
+   "loop": "520",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L5"
+   },
+   "service": "F-502 inlet sample point",
+   "auto": true
+  },
+  {
+   "id": "i64",
+   "fn": "SP",
+   "loop": "521",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L6"
+   },
+   "service": "F-502 outlet sample point",
+   "auto": true
+  },
+  {
+   "id": "i65",
+   "fn": "LZT",
+   "loop": "522",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "F-502"
+   },
+   "service": "F-502 water in the sump, safety",
+   "auto": true
+  },
+  {
+   "id": "i66",
+   "fn": "LZAHH",
+   "loop": "522",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "F-502"
+   },
+   "service": "F-502 high water in the sump",
+   "auto": true
+  },
+  {
+   "id": "i72",
+   "fn": "LT",
+   "loop": "526",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "TK-501"
+   },
+   "service": "TK-501 level",
+   "auto": true
+  },
+  {
+   "id": "i73",
+   "fn": "LI",
+   "loop": "526",
+   "loc": "dcs",
+   "on": {
+    "kind": "eq",
+    "id": "TK-501"
+   },
+   "service": "TK-501 level",
+   "auto": true
+  },
+  {
+   "id": "i74",
+   "fn": "LZT",
+   "loop": "527",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "TK-501"
+   },
+   "service": "TK-501 level, safety",
+   "auto": true
+  },
+  {
+   "id": "i75",
+   "fn": "LZAHH",
+   "loop": "527",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "TK-501"
+   },
+   "service": "TK-501 high-high level",
+   "auto": true
+  },
+  {
+   "id": "i76",
+   "fn": "LZALL",
+   "loop": "527",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "TK-501"
+   },
+   "service": "TK-501 low-low level",
+   "auto": true
+  },
+  {
+   "id": "i77",
+   "fn": "PVRV",
+   "loop": "528",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "TK-501"
+   },
+   "service": "TK-501 pressure / vacuum relief",
+   "auto": true
+  },
+  {
+   "id": "i78",
+   "fn": "ERV",
+   "loop": "529",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "TK-501"
+   },
+   "service": "TK-501 emergency venting",
+   "auto": true
+  },
+  {
+   "id": "i79",
+   "fn": "ZI",
+   "loop": "530",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "TK-501"
+   },
+   "service": "TK-501 floating suction position",
+   "auto": true
+  },
+  {
+   "id": "i84",
+   "fn": "LT",
+   "loop": "533",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "TK-502"
+   },
+   "service": "TK-502 level",
+   "auto": true
+  },
+  {
+   "id": "i85",
+   "fn": "LI",
+   "loop": "533",
+   "loc": "dcs",
+   "on": {
+    "kind": "eq",
+    "id": "TK-502"
+   },
+   "service": "TK-502 level",
+   "auto": true
+  },
+  {
+   "id": "i86",
+   "fn": "LZT",
+   "loop": "534",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "TK-502"
+   },
+   "service": "TK-502 level, safety",
+   "auto": true
+  },
+  {
+   "id": "i87",
+   "fn": "LZAHH",
+   "loop": "534",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "TK-502"
+   },
+   "service": "TK-502 high-high level",
+   "auto": true
+  },
+  {
+   "id": "i88",
+   "fn": "LZALL",
+   "loop": "534",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "TK-502"
+   },
+   "service": "TK-502 low-low level",
+   "auto": true
+  },
+  {
+   "id": "i89",
+   "fn": "PVRV",
+   "loop": "535",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "TK-502"
+   },
+   "service": "TK-502 pressure / vacuum relief",
+   "auto": true
+  },
+  {
+   "id": "i90",
+   "fn": "ERV",
+   "loop": "536",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "TK-502"
+   },
+   "service": "TK-502 emergency venting",
+   "auto": true
+  },
+  {
+   "id": "i91",
+   "fn": "ZI",
+   "loop": "537",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "TK-502"
+   },
+   "service": "TK-502 floating suction position",
+   "auto": true
+  },
+  {
+   "id": "i96",
+   "fn": "LT",
+   "loop": "540",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "TK-503"
+   },
+   "service": "TK-503 level",
+   "auto": true
+  },
+  {
+   "id": "i97",
+   "fn": "LI",
+   "loop": "540",
+   "loc": "dcs",
+   "on": {
+    "kind": "eq",
+    "id": "TK-503"
+   },
+   "service": "TK-503 level",
+   "auto": true
+  },
+  {
+   "id": "i98",
+   "fn": "LZT",
+   "loop": "541",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "TK-503"
+   },
+   "service": "TK-503 level, safety",
+   "auto": true
+  },
+  {
+   "id": "i99",
+   "fn": "LZAHH",
+   "loop": "541",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "TK-503"
+   },
+   "service": "TK-503 high-high level",
+   "auto": true
+  },
+  {
+   "id": "i100",
+   "fn": "LZALL",
+   "loop": "541",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "TK-503"
+   },
+   "service": "TK-503 low-low level",
+   "auto": true
+  },
+  {
+   "id": "i101",
+   "fn": "PVRV",
+   "loop": "542",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "TK-503"
+   },
+   "service": "TK-503 pressure / vacuum relief",
+   "auto": true
+  },
+  {
+   "id": "i102",
+   "fn": "ERV",
+   "loop": "543",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "TK-503"
+   },
+   "service": "TK-503 emergency venting",
+   "auto": true
+  },
+  {
+   "id": "i103",
+   "fn": "ZI",
+   "loop": "544",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "TK-503"
+   },
+   "service": "TK-503 floating suction position",
+   "auto": true
+  },
+  {
+   "id": "i104",
+   "fn": "PSV",
+   "loop": "545",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "F-503"
+   },
+   "service": "F-503 overpressure protection",
+   "auto": true
+  },
+  {
+   "id": "i107",
+   "fn": "PDT",
+   "loop": "546",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "F-503"
+   },
+   "service": "F-503 differential pressure",
+   "auto": true
+  },
+  {
+   "id": "i108",
+   "fn": "PDI",
+   "loop": "546",
+   "loc": "dcs",
+   "on": {
+    "kind": "eq",
+    "id": "F-503"
+   },
+   "service": "F-503 differential pressure",
+   "auto": true
+  },
+  {
+   "id": "i109",
+   "fn": "SP",
+   "loop": "547",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L17"
+   },
+   "service": "F-503 inlet sample point",
+   "auto": true
+  },
+  {
+   "id": "i110",
+   "fn": "SP",
+   "loop": "548",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L20"
+   },
+   "service": "F-503 outlet sample point",
+   "auto": true
+  },
+  {
+   "id": "i111",
+   "fn": "LZT",
+   "loop": "549",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "F-503"
+   },
+   "service": "F-503 water in the sump, safety",
+   "auto": true
+  },
+  {
+   "id": "i112",
+   "fn": "LZAHH",
+   "loop": "549",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "F-503"
+   },
+   "service": "F-503 high water in the sump",
+   "auto": true
+  },
+  {
+   "id": "i114",
+   "fn": "PSV",
+   "loop": "551",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "F-504"
+   },
+   "service": "F-504 overpressure protection",
+   "auto": true
+  },
+  {
+   "id": "i117",
+   "fn": "PDT",
+   "loop": "552",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "F-504"
+   },
+   "service": "F-504 differential pressure",
+   "auto": true
+  },
+  {
+   "id": "i118",
+   "fn": "PDI",
+   "loop": "552",
+   "loc": "dcs",
+   "on": {
+    "kind": "eq",
+    "id": "F-504"
+   },
+   "service": "F-504 differential pressure",
+   "auto": true
+  },
+  {
+   "id": "i119",
+   "fn": "SP",
+   "loop": "553",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L18"
+   },
+   "service": "F-504 inlet sample point",
+   "auto": true
+  },
+  {
+   "id": "i120",
+   "fn": "SP",
+   "loop": "554",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L21"
+   },
+   "service": "F-504 outlet sample point",
+   "auto": true
+  },
+  {
+   "id": "i121",
+   "fn": "LZT",
+   "loop": "555",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "F-504"
+   },
+   "service": "F-504 water in the sump, safety",
+   "auto": true
+  },
+  {
+   "id": "i122",
+   "fn": "LZAHH",
+   "loop": "555",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "F-504"
+   },
+   "service": "F-504 high water in the sump",
+   "auto": true
+  },
+  {
+   "id": "i124",
+   "fn": "PSV",
+   "loop": "557",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "F-505"
+   },
+   "service": "F-505 overpressure protection",
+   "auto": true
+  },
+  {
+   "id": "i127",
+   "fn": "PDT",
+   "loop": "558",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "F-505"
+   },
+   "service": "F-505 differential pressure",
+   "auto": true
+  },
+  {
+   "id": "i128",
+   "fn": "PDI",
+   "loop": "558",
+   "loc": "dcs",
+   "on": {
+    "kind": "eq",
+    "id": "F-505"
+   },
+   "service": "F-505 differential pressure",
+   "auto": true
+  },
+  {
+   "id": "i129",
+   "fn": "SP",
+   "loop": "559",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L19"
+   },
+   "service": "F-505 inlet sample point",
+   "auto": true
+  },
+  {
+   "id": "i130",
+   "fn": "SP",
+   "loop": "560",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L23"
+   },
+   "service": "F-505 outlet sample point",
+   "auto": true
+  },
+  {
+   "id": "i131",
+   "fn": "LZT",
+   "loop": "561",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "F-505"
+   },
+   "service": "F-505 water in the sump, safety",
+   "auto": true
+  },
+  {
+   "id": "i132",
+   "fn": "LZAHH",
+   "loop": "561",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "F-505"
+   },
+   "service": "F-505 high water in the sump",
+   "auto": true
+  },
+  {
+   "id": "i137",
+   "fn": "FT",
+   "loop": "564",
+   "loc": "field",
+   "on": {
+    "kind": "line",
+    "id": "L23"
+   },
+   "service": "LD-501 volume loaded",
+   "auto": true
+  },
+  {
+   "id": "i138",
+   "fn": "FQI",
+   "loop": "564",
+   "loc": "dcs",
+   "on": {
+    "kind": "line",
+    "id": "L23"
+   },
+   "service": "LD-501 volume loaded, preset",
+   "auto": true
+  },
+  {
+   "id": "i139",
+   "fn": "HS",
+   "loop": "565",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "LD-501"
+   },
+   "service": "LD-501 deadman handle and emergency stop",
+   "auto": true
+  },
+  {
+   "id": "i140",
+   "fn": "HZA",
+   "loop": "565",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "LD-501"
+   },
+   "service": "LD-501 deadman released or emergency stop",
+   "auto": true
+  },
+  {
+   "id": "i141",
+   "fn": "XZT",
+   "loop": "566",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "LD-501"
+   },
+   "service": "LD-501 earthing clamp",
+   "auto": true
+  },
+  {
+   "id": "i142",
+   "fn": "XZA",
+   "loop": "566",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "LD-501"
+   },
+   "service": "LD-501 earthing not proved",
+   "auto": true
+  },
+  {
+   "id": "i143",
+   "fn": "LZT",
+   "loop": "567",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "LD-501"
+   },
+   "service": "LD-501 tanker overfill sensor",
+   "auto": true
+  },
+  {
+   "id": "i144",
+   "fn": "LZAHH",
+   "loop": "567",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "LD-501"
+   },
+   "service": "LD-501 tanker compartment full",
+   "auto": true
+  },
+  {
+   "id": "i149",
+   "fn": "HS",
+   "loop": "569",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "UL-502"
+   },
+   "service": "UL-502 deadman handle and emergency stop",
+   "auto": true
+  },
+  {
+   "id": "i150",
+   "fn": "HZA",
+   "loop": "569",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "UL-502"
+   },
+   "service": "UL-502 deadman released or emergency stop",
+   "auto": true
+  },
+  {
+   "id": "i151",
+   "fn": "XZT",
+   "loop": "570",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "UL-502"
+   },
+   "service": "UL-502 earthing clamp",
+   "auto": true
+  },
+  {
+   "id": "i152",
+   "fn": "XZA",
+   "loop": "570",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "UL-502"
+   },
+   "service": "UL-502 earthing not proved",
+   "auto": true
+  },
+  {
+   "id": "i153",
+   "fn": "PSV",
+   "loop": "571",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "F-506"
+   },
+   "service": "F-506 overpressure protection",
+   "auto": true
+  },
+  {
+   "id": "i156",
+   "fn": "PDT",
+   "loop": "572",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "F-506"
+   },
+   "service": "F-506 differential pressure",
+   "auto": true
+  },
+  {
+   "id": "i157",
+   "fn": "PDI",
+   "loop": "572",
+   "loc": "dcs",
+   "on": {
+    "kind": "eq",
+    "id": "F-506"
+   },
+   "service": "F-506 differential pressure",
+   "auto": true
+  },
+  {
+   "id": "i158",
+   "fn": "SP",
+   "loop": "573",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L25"
+   },
+   "service": "F-506 inlet sample point",
+   "auto": true
+  },
+  {
+   "id": "i159",
+   "fn": "SP",
+   "loop": "574",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L26"
+   },
+   "service": "F-506 outlet sample point",
+   "auto": true
+  },
+  {
+   "id": "i164",
+   "fn": "LT",
+   "loop": "577",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "TK-504"
+   },
+   "service": "TK-504 level",
+   "auto": true
+  },
+  {
+   "id": "i165",
+   "fn": "LI",
+   "loop": "577",
+   "loc": "dcs",
+   "on": {
+    "kind": "eq",
+    "id": "TK-504"
+   },
+   "service": "TK-504 level",
+   "auto": true
+  },
+  {
+   "id": "i166",
+   "fn": "LZT",
+   "loop": "578",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "TK-504"
+   },
+   "service": "TK-504 level, safety",
+   "auto": true
+  },
+  {
+   "id": "i167",
+   "fn": "LZAHH",
+   "loop": "578",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "TK-504"
+   },
+   "service": "TK-504 high-high level",
+   "auto": true
+  },
+  {
+   "id": "i168",
+   "fn": "LZALL",
+   "loop": "578",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "TK-504"
+   },
+   "service": "TK-504 low-low level",
+   "auto": true
+  },
+  {
+   "id": "i169",
+   "fn": "PVRV",
+   "loop": "579",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "TK-504"
+   },
+   "service": "TK-504 pressure / vacuum relief",
+   "auto": true
+  },
+  {
+   "id": "i170",
+   "fn": "ERV",
+   "loop": "580",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "TK-504"
+   },
+   "service": "TK-504 emergency venting",
+   "auto": true
+  },
+  {
+   "id": "i171",
+   "fn": "LST",
+   "loop": "581",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "TK-504"
+   },
+   "service": "TK-504 space between the walls",
+   "auto": true
+  },
+  {
+   "id": "i172",
+   "fn": "LAH",
+   "loop": "581",
+   "loc": "dcs",
+   "on": {
+    "kind": "eq",
+    "id": "TK-504"
+   },
+   "service": "TK-504 space between the walls, leak",
+   "auto": true
+  },
+  {
+   "id": "i177",
+   "fn": "LT",
+   "loop": "584",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "TK-505"
+   },
+   "service": "TK-505 level",
+   "auto": true
+  },
+  {
+   "id": "i178",
+   "fn": "LI",
+   "loop": "584",
+   "loc": "dcs",
+   "on": {
+    "kind": "eq",
+    "id": "TK-505"
+   },
+   "service": "TK-505 level",
+   "auto": true
+  },
+  {
+   "id": "i179",
+   "fn": "LZT",
+   "loop": "585",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "TK-505"
+   },
+   "service": "TK-505 level, safety",
+   "auto": true
+  },
+  {
+   "id": "i180",
+   "fn": "LZAHH",
+   "loop": "585",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "TK-505"
+   },
+   "service": "TK-505 high-high level",
+   "auto": true
+  },
+  {
+   "id": "i181",
+   "fn": "LZALL",
+   "loop": "585",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "TK-505"
+   },
+   "service": "TK-505 low-low level",
+   "auto": true
+  },
+  {
+   "id": "i182",
+   "fn": "PVRV",
+   "loop": "586",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "TK-505"
+   },
+   "service": "TK-505 pressure / vacuum relief",
+   "auto": true
+  },
+  {
+   "id": "i183",
+   "fn": "ERV",
+   "loop": "587",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "TK-505"
+   },
+   "service": "TK-505 emergency venting",
+   "auto": true
+  },
+  {
+   "id": "i184",
+   "fn": "LST",
+   "loop": "588",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "TK-505"
+   },
+   "service": "TK-505 space between the walls",
+   "auto": true
+  },
+  {
+   "id": "i185",
+   "fn": "LAH",
+   "loop": "588",
+   "loc": "dcs",
+   "on": {
+    "kind": "eq",
+    "id": "TK-505"
+   },
+   "service": "TK-505 space between the walls, leak",
+   "auto": true
+  },
+  {
+   "id": "i186",
+   "fn": "PSV",
+   "loop": "589",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "F-507"
+   },
+   "service": "F-507 overpressure protection",
+   "auto": true
+  },
+  {
+   "id": "i189",
+   "fn": "PDT",
+   "loop": "590",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "F-507"
+   },
+   "service": "F-507 differential pressure",
+   "auto": true
+  },
+  {
+   "id": "i190",
+   "fn": "PDI",
+   "loop": "590",
+   "loc": "dcs",
+   "on": {
+    "kind": "eq",
+    "id": "F-507"
+   },
+   "service": "F-507 differential pressure",
+   "auto": true
+  },
+  {
+   "id": "i191",
+   "fn": "SP",
+   "loop": "591",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L32"
+   },
+   "service": "F-507 inlet sample point",
+   "auto": true
+  },
+  {
+   "id": "i192",
+   "fn": "SP",
+   "loop": "592",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L33"
+   },
+   "service": "F-507 outlet sample point",
+   "auto": true
+  },
+  {
+   "id": "i193",
+   "fn": "LZT",
+   "loop": "593",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "F-507"
+   },
+   "service": "F-507 water in the sump, safety",
+   "auto": true
+  },
+  {
+   "id": "i194",
+   "fn": "LZAHH",
+   "loop": "593",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "F-507"
+   },
+   "service": "F-507 high water in the sump",
+   "auto": true
+  },
+  {
+   "id": "i199",
+   "fn": "FT",
+   "loop": "596",
+   "loc": "field",
+   "on": {
+    "kind": "line",
+    "id": "L33"
+   },
+   "service": "LD-502 volume loaded",
+   "auto": true
+  },
+  {
+   "id": "i200",
+   "fn": "FQI",
+   "loop": "596",
+   "loc": "dcs",
+   "on": {
+    "kind": "line",
+    "id": "L33"
+   },
+   "service": "LD-502 volume loaded, preset",
+   "auto": true
+  },
+  {
+   "id": "i201",
+   "fn": "HS",
+   "loop": "597",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "LD-502"
+   },
+   "service": "LD-502 deadman handle and emergency stop",
+   "auto": true
+  },
+  {
+   "id": "i202",
+   "fn": "HZA",
+   "loop": "597",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "LD-502"
+   },
+   "service": "LD-502 deadman released or emergency stop",
+   "auto": true
+  },
+  {
+   "id": "i203",
+   "fn": "XZT",
+   "loop": "598",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "LD-502"
+   },
+   "service": "LD-502 earthing clamp",
+   "auto": true
+  },
+  {
+   "id": "i204",
+   "fn": "XZA",
+   "loop": "598",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "LD-502"
+   },
+   "service": "LD-502 earthing not proved",
+   "auto": true
+  },
+  {
+   "id": "i205",
+   "fn": "LZT",
+   "loop": "599",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "LD-502"
+   },
+   "service": "LD-502 tanker overfill sensor",
+   "auto": true
+  },
+  {
+   "id": "i206",
+   "fn": "LZAHH",
+   "loop": "599",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "LD-502"
+   },
+   "service": "LD-502 tanker compartment full",
+   "auto": true
+  }
+ ],
+ "docs": {},
+ "updated": "2026-12-28T18:55:39.304Z",
+ "name": "Airport fuel depot and hydrant system",
+ "number": "PF-5001",
+ "industry": "Aviation fuel",
+ "unit": "Unit 500, Aviation fuel",
+ "area": 500,
+ "description": "Jet A-1 arrives by pipeline and by road tanker. It passes a micronic filter and a filter / water separator into three fixed roof tanks with sloped floors and floating suction. After settling and release, two pump sets deliver it through filter / water separators to the hydrant system on the apron, where dispensers connect the pits to the aircraft. A third pump set loads refuelling trucks. Avgas 100LL arrives by road tanker, is stored in two horizontal double-wall tanks, and is filtered again when a refuelling truck is loaded.",
+ "rack": {
+  "e0": 2,
+  "e1": 150,
+  "n": 60,
+  "width": 6,
+  "el": 5.5
+ },
+ "equipment": [
+  {
+   "id": "BL-501",
+   "tag": "BL-501",
+   "type": "bl_in",
+   "service": "Jet A-1 from pipeline",
+   "x": 46,
+   "y": 153,
+   "e": 0,
+   "n": 61,
+   "el": 5.5,
+   "rot": 0,
+   "params": {},
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "BL-502",
+   "tag": "BL-502",
+   "type": "bl_out",
+   "service": "Jet A-1 to apron hydrants",
+   "x": 792,
+   "y": 140,
+   "e": 154,
+   "n": 61,
+   "el": 5.5,
+   "rot": 180,
+   "params": {},
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "UL-501",
+   "tag": "UL-501",
+   "type": "unload",
+   "service": "Jet A-1 road tanker unloading",
+   "x": 50,
+   "y": 250,
+   "e": 16,
+   "n": 20,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "bays": 1,
+    "hoses": 1
+   },
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "P-501",
+   "tag": "P-501",
+   "type": "pump",
+   "service": "Jet A-1 unloading pumps",
+   "x": 122,
+   "y": 254,
+   "e": 34,
+   "n": 34,
+   "el": 0,
+   "rot": 90,
+   "params": {
+    "eff": 70
+   },
+   "material": "Carbon steel (SA-516-70)",
+   "spared": true
+  },
+  {
+   "id": "T-501",
+   "tag": "T-501",
+   "type": "tee",
+   "service": "Jet A-1 receipt header",
+   "x": 132,
+   "y": 153,
+   "e": 30,
+   "n": 60,
+   "el": 6.7,
+   "rot": 0,
+   "params": {},
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "F-501",
+   "tag": "F-501",
+   "type": "filter",
+   "service": "Jet A-1 receipt, micronic filter",
+   "x": 164,
+   "y": 159,
+   "e": 42,
+   "n": 48,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "kind": 1
+   },
+   "material": "Carbon steel (SA-516-70)",
+   "designP": 10
+  },
+  {
+   "id": "F-502",
+   "tag": "F-502",
+   "type": "filter",
+   "service": "Jet A-1 receipt, filter / water separator",
+   "x": 206,
+   "y": 171,
+   "e": 50,
+   "n": 48,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "kind": 2,
+    "relax": 3
+   },
+   "material": "Carbon steel (SA-516-70)",
+   "designP": 10
+  },
+  {
+   "id": "T-502",
+   "tag": "T-502",
+   "type": "tee",
+   "service": "Jet A-1 to any tank",
+   "x": 246,
+   "y": 177,
+   "e": 58,
+   "n": 61.5,
+   "el": 6.7,
+   "rot": 0,
+   "params": {
+    "turn": 1
+   },
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "TK-501",
+   "tag": "TK-501",
+   "type": "tank",
+   "service": "Jet A-1 tank",
+   "x": 304,
+   "y": 80,
+   "e": 34,
+   "n": 94,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "D": 16,
+    "H": 12.5
+   },
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "TK-502",
+   "tag": "TK-502",
+   "type": "tank",
+   "service": "Jet A-1 tank",
+   "x": 304,
+   "y": 160,
+   "e": 60,
+   "n": 94,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "D": 16,
+    "H": 12.5
+   },
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "TK-503",
+   "tag": "TK-503",
+   "type": "tank",
+   "service": "Jet A-1 tank",
+   "x": 304,
+   "y": 240,
+   "e": 86,
+   "n": 94,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "D": 16,
+    "H": 12.5
+   },
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "T-503",
+   "tag": "T-503",
+   "type": "tee",
+   "service": "Jet A-1 from any tank",
+   "x": 372,
+   "y": 177,
+   "e": 74,
+   "n": 74,
+   "el": 0.85,
+   "rot": 0,
+   "params": {
+    "turn": 1
+   },
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "T-504",
+   "tag": "T-504",
+   "type": "tee",
+   "service": "Jet A-1 pump suction header",
+   "x": 398,
+   "y": 177,
+   "e": 84,
+   "n": 52,
+   "el": 0.85,
+   "rot": 0,
+   "params": {},
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "P-502",
+   "tag": "P-502",
+   "type": "pump",
+   "service": "Hydrant pumps, first pair",
+   "x": 440,
+   "y": 120,
+   "e": 76,
+   "n": 44,
+   "el": 0,
+   "rot": 90,
+   "params": {
+    "eff": 76
+   },
+   "material": "Carbon steel (SA-516-70)",
+   "spared": true
+  },
+  {
+   "id": "P-503",
+   "tag": "P-503",
+   "type": "pump",
+   "service": "Hydrant pumps, second pair",
+   "x": 440,
+   "y": 210,
+   "e": 86,
+   "n": 44,
+   "el": 0,
+   "rot": 90,
+   "params": {
+    "eff": 76
+   },
+   "material": "Carbon steel (SA-516-70)",
+   "spared": true
+  },
+  {
+   "id": "P-504",
+   "tag": "P-504",
+   "type": "pump",
+   "service": "Refueller loading pumps",
+   "x": 440,
+   "y": 296,
+   "e": 96,
+   "n": 44,
+   "el": 0,
+   "rot": 90,
+   "params": {
+    "eff": 72
+   },
+   "material": "Carbon steel (SA-516-70)",
+   "spared": true
+  },
+  {
+   "id": "F-503",
+   "tag": "F-503",
+   "type": "filter",
+   "service": "Hydrant delivery, filter / water separator",
+   "x": 510,
+   "y": 100,
+   "e": 108,
+   "n": 48,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "kind": 2
+   },
+   "material": "Carbon steel (SA-516-70)",
+   "designP": 13
+  },
+  {
+   "id": "F-504",
+   "tag": "F-504",
+   "type": "filter",
+   "service": "Hydrant delivery, filter / water separator",
+   "x": 510,
+   "y": 190,
+   "e": 116,
+   "n": 48,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "kind": 2
+   },
+   "material": "Carbon steel (SA-516-70)",
+   "designP": 13
+  },
+  {
+   "id": "F-505",
+   "tag": "F-505",
+   "type": "filter",
+   "service": "Refueller loading, filter / water separator",
+   "x": 510,
+   "y": 276,
+   "e": 104,
+   "n": 30,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "kind": 2,
+    "relax": 1
+   },
+   "material": "Carbon steel (SA-516-70)",
+   "designP": 10
+  },
+  {
+   "id": "T-505",
+   "tag": "T-505",
+   "type": "tee",
+   "service": "Jet A-1 hydrant supply header",
+   "x": 580,
+   "y": 140,
+   "e": 130,
+   "n": 61,
+   "el": 6.7,
+   "rot": 0,
+   "params": {},
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "LD-501",
+   "tag": "LD-501",
+   "type": "load",
+   "service": "Jet A-1 refueller loading",
+   "x": 700,
+   "y": 278,
+   "e": 136,
+   "n": 20,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "bays": 1
+   },
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "UL-502",
+   "tag": "UL-502",
+   "type": "unload",
+   "service": "Avgas road tanker unloading",
+   "x": 50,
+   "y": 400,
+   "e": 126,
+   "n": 112,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "bays": 1,
+    "hoses": 1
+   },
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "P-505",
+   "tag": "P-505",
+   "type": "pump",
+   "service": "Avgas unloading pump",
+   "x": 126,
+   "y": 404,
+   "e": 142,
+   "n": 98,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "eff": 55
+   },
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "F-506",
+   "tag": "F-506",
+   "type": "filter",
+   "service": "Avgas receipt, micronic filter",
+   "x": 172,
+   "y": 396,
+   "e": 148,
+   "n": 88,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "kind": 1,
+    "relax": 0.3
+   },
+   "material": "Carbon steel (SA-516-70)",
+   "designP": 10
+  },
+  {
+   "id": "T-506",
+   "tag": "T-506",
+   "type": "tee",
+   "service": "Avgas to either tank",
+   "x": 220,
+   "y": 402,
+   "e": 138,
+   "n": 84,
+   "el": 3.6,
+   "rot": 0,
+   "params": {
+    "turn": 1
+   },
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "TK-504",
+   "tag": "TK-504",
+   "type": "tank_h",
+   "service": "Avgas tank",
+   "x": 300,
+   "y": 366,
+   "e": 122,
+   "n": 90,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "D": 2.6,
+    "L": 9.5
+   },
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "TK-505",
+   "tag": "TK-505",
+   "type": "tank_h",
+   "service": "Avgas tank",
+   "x": 300,
+   "y": 440,
+   "e": 122,
+   "n": 80,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "D": 2.6,
+    "L": 9.5
+   },
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "T-507",
+   "tag": "T-507",
+   "type": "tee",
+   "service": "Avgas from either tank",
+   "x": 384,
+   "y": 406,
+   "e": 132,
+   "n": 78,
+   "el": 0.6,
+   "rot": 0,
+   "params": {
+    "turn": 1
+   },
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "P-506",
+   "tag": "P-506",
+   "type": "pump",
+   "service": "Avgas loading pump",
+   "x": 440,
+   "y": 406,
+   "e": 140,
+   "n": 74,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "eff": 55
+   },
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "F-507",
+   "tag": "F-507",
+   "type": "filter",
+   "service": "Avgas loading, filter / water separator",
+   "x": 510,
+   "y": 396,
+   "e": 150,
+   "n": 74,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "kind": 2,
+    "relax": 0.3
+   },
+   "material": "Carbon steel (SA-516-70)",
+   "designP": 10
+  },
+  {
+   "id": "LD-502",
+   "tag": "LD-502",
+   "type": "load",
+   "service": "Avgas refueller loading",
+   "x": 700,
+   "y": 398,
+   "e": 176,
+   "n": 84,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "bays": 1
+   },
+   "material": "Carbon steel (SA-516-70)"
+  }
+ ],
+ "lines": [
+  {
+   "id": "L1",
+   "no": 1,
+   "from": {
+    "eq": "BL-501",
+    "port": "o"
+   },
+   "to": {
+    "eq": "T-501",
+    "port": "a"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 240000,
+    "t": 25,
+    "p": 5,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 240000
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a31",
+     "kind": "blind",
+     "tag": "SB-5025",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a32",
+     "kind": "gate",
+     "tag": "HV-5026",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a33",
+     "kind": "sdv",
+     "tag": "SDV-507",
+     "side": "from",
+     "auto": true,
+     "fail": "FC"
+    },
+    {
+     "id": "a34",
+     "kind": "fe",
+     "tag": "FE-508",
+     "side": "from",
+     "auto": true,
+     "loop": "508"
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L2",
+   "no": 2,
+   "from": {
+    "eq": "UL-501",
+    "port": "out"
+   },
+   "to": {
+    "eq": "P-501",
+    "port": "suc"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 80000,
+    "t": 25,
+    "p": 0.05,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 80000
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a1",
+     "kind": "gate",
+     "tag": "HV-5001",
+     "side": "to",
+     "auto": true
+    },
+    {
+     "id": "a2",
+     "kind": "strainer",
+     "tag": "ST-5002",
+     "side": "to",
+     "auto": true
+    },
+    {
+     "id": "a43",
+     "kind": "gate",
+     "tag": "HV-5029",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a44",
+     "kind": "check",
+     "tag": "CK-5030",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a45",
+     "kind": "strainer",
+     "tag": "ST-5031",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a46",
+     "kind": "sdv",
+     "tag": "SDV-511",
+     "side": "from",
+     "auto": true,
+     "fail": "FC"
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L3",
+   "no": 3,
+   "from": {
+    "eq": "P-501",
+    "port": "dis"
+   },
+   "to": {
+    "eq": "T-501",
+    "port": "d"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 80000,
+    "t": 25,
+    "p": 5,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 80000
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a3",
+     "kind": "check",
+     "tag": "CK-5003",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a4",
+     "kind": "gate",
+     "tag": "HV-5004",
+     "side": "from",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L4",
+   "no": 4,
+   "from": {
+    "eq": "T-501",
+    "port": "b"
+   },
+   "to": {
+    "eq": "F-501",
+    "port": "in"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 320000,
+    "t": 25,
+    "p": 4.6,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 320000
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a52",
+     "kind": "gate",
+     "tag": "HV-5032",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L5",
+   "no": 5,
+   "from": {
+    "eq": "F-501",
+    "port": "out"
+   },
+   "to": {
+    "eq": "F-502",
+    "port": "in"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 320000,
+    "t": 25,
+    "p": 4.2,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 320000
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a53",
+     "kind": "gate",
+     "tag": "HV-5033",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a59",
+     "kind": "gate",
+     "tag": "HV-5034",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L6",
+   "no": 6,
+   "from": {
+    "eq": "F-502",
+    "port": "out"
+   },
+   "to": {
+    "eq": "T-502",
+    "port": "a"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 320000,
+    "t": 25,
+    "p": 3.8,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 320000
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a60",
+     "kind": "gate",
+     "tag": "HV-5035",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a67",
+     "kind": "sdv",
+     "tag": "SDV-523",
+     "side": "from",
+     "auto": true,
+     "fail": "FC"
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L7",
+   "no": 7,
+   "from": {
+    "eq": "T-502",
+    "port": "c"
+   },
+   "to": {
+    "eq": "TK-501",
+    "port": "in"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 320000,
+    "t": 25,
+    "p": 2,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 320000
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a68",
+     "kind": "sdv",
+     "tag": "SDV-524",
+     "side": "to",
+     "auto": true,
+     "fail": "FC"
+    },
+    {
+     "id": "a69",
+     "kind": "gate",
+     "tag": "HV-5036",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L8",
+   "no": 8,
+   "from": {
+    "eq": "T-502",
+    "port": "b"
+   },
+   "to": {
+    "eq": "TK-502",
+    "port": "in"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 320000,
+    "t": 25,
+    "p": 2,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 320000
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a80",
+     "kind": "sdv",
+     "tag": "SDV-531",
+     "side": "to",
+     "auto": true,
+     "fail": "FC"
+    },
+    {
+     "id": "a81",
+     "kind": "gate",
+     "tag": "HV-5038",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L9",
+   "no": 9,
+   "from": {
+    "eq": "T-502",
+    "port": "d"
+   },
+   "to": {
+    "eq": "TK-503",
+    "port": "in"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 320000,
+    "t": 25,
+    "p": 2,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 320000
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a92",
+     "kind": "sdv",
+     "tag": "SDV-538",
+     "side": "to",
+     "auto": true,
+     "fail": "FC"
+    },
+    {
+     "id": "a93",
+     "kind": "gate",
+     "tag": "HV-5040",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L10",
+   "no": 10,
+   "from": {
+    "eq": "TK-501",
+    "port": "out"
+   },
+   "to": {
+    "eq": "T-503",
+    "port": "c"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 691200,
+    "t": 25,
+    "p": 0.6,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 691200
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a70",
+     "kind": "gate",
+     "tag": "HV-5037",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a71",
+     "kind": "sdv",
+     "tag": "SDV-525",
+     "side": "from",
+     "auto": true,
+     "fail": "FC"
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L11",
+   "no": 11,
+   "from": {
+    "eq": "TK-502",
+    "port": "out"
+   },
+   "to": {
+    "eq": "T-503",
+    "port": "a"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 691200,
+    "t": 25,
+    "p": 0.6,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 691200
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a82",
+     "kind": "gate",
+     "tag": "HV-5039",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a83",
+     "kind": "sdv",
+     "tag": "SDV-532",
+     "side": "from",
+     "auto": true,
+     "fail": "FC"
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L12",
+   "no": 12,
+   "from": {
+    "eq": "TK-503",
+    "port": "out"
+   },
+   "to": {
+    "eq": "T-503",
+    "port": "d"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 691200,
+    "t": 25,
+    "p": 0.6,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 691200
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a94",
+     "kind": "gate",
+     "tag": "HV-5041",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a95",
+     "kind": "sdv",
+     "tag": "SDV-539",
+     "side": "from",
+     "auto": true,
+     "fail": "FC"
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L13",
+   "no": 13,
+   "from": {
+    "eq": "T-503",
+    "port": "b"
+   },
+   "to": {
+    "eq": "T-504",
+    "port": "a"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 691200,
+    "t": 25,
+    "p": 0.55,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 691200
+    },
+    "pv": 0.01
+   },
+   "items": [],
+   "insulation": "N"
+  },
+  {
+   "id": "L14",
+   "no": 14,
+   "from": {
+    "eq": "T-504",
+    "port": "c"
+   },
+   "to": {
+    "eq": "P-502",
+    "port": "suc"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 288000,
+    "t": 25,
+    "p": 0.5,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 288000
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a6",
+     "kind": "gate",
+     "tag": "HV-5005",
+     "side": "to",
+     "auto": true
+    },
+    {
+     "id": "a7",
+     "kind": "strainer",
+     "tag": "ST-5006",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L15",
+   "no": 15,
+   "from": {
+    "eq": "T-504",
+    "port": "d"
+   },
+   "to": {
+    "eq": "P-503",
+    "port": "suc"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 288000,
+    "t": 25,
+    "p": 0.5,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 288000
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a11",
+     "kind": "gate",
+     "tag": "HV-5009",
+     "side": "to",
+     "auto": true
+    },
+    {
+     "id": "a12",
+     "kind": "strainer",
+     "tag": "ST-5010",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L16",
+   "no": 16,
+   "from": {
+    "eq": "T-504",
+    "port": "b"
+   },
+   "to": {
+    "eq": "P-504",
+    "port": "suc"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 115200,
+    "t": 25,
+    "p": 0.5,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 115200
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a16",
+     "kind": "gate",
+     "tag": "HV-5013",
+     "side": "to",
+     "auto": true
+    },
+    {
+     "id": "a17",
+     "kind": "strainer",
+     "tag": "ST-5014",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L17",
+   "no": 17,
+   "from": {
+    "eq": "P-502",
+    "port": "dis"
+   },
+   "to": {
+    "eq": "F-503",
+    "port": "in"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 288000,
+    "t": 25,
+    "p": 9.5,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 288000
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a8",
+     "kind": "check",
+     "tag": "CK-5007",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a9",
+     "kind": "gate",
+     "tag": "HV-5008",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a105",
+     "kind": "gate",
+     "tag": "HV-5042",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L18",
+   "no": 18,
+   "from": {
+    "eq": "P-503",
+    "port": "dis"
+   },
+   "to": {
+    "eq": "F-504",
+    "port": "in"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 288000,
+    "t": 25,
+    "p": 9.5,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 288000
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a13",
+     "kind": "check",
+     "tag": "CK-5011",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a14",
+     "kind": "gate",
+     "tag": "HV-5012",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a115",
+     "kind": "gate",
+     "tag": "HV-5044",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L19",
+   "no": 19,
+   "from": {
+    "eq": "P-504",
+    "port": "dis"
+   },
+   "to": {
+    "eq": "F-505",
+    "port": "in"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 115200,
+    "t": 25,
+    "p": 6,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 115200
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a18",
+     "kind": "check",
+     "tag": "CK-5015",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a19",
+     "kind": "gate",
+     "tag": "HV-5016",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a125",
+     "kind": "gate",
+     "tag": "HV-5046",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L20",
+   "no": 20,
+   "from": {
+    "eq": "F-503",
+    "port": "out"
+   },
+   "to": {
+    "eq": "T-505",
+    "port": "c"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 288000,
+    "t": 25,
+    "p": 9,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 288000
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a106",
+     "kind": "gate",
+     "tag": "HV-5043",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a113",
+     "kind": "sdv",
+     "tag": "SDV-550",
+     "side": "from",
+     "auto": true,
+     "fail": "FC"
+    }
+   ],
+   "insulation": "N",
+   "cls": "A3K"
+  },
+  {
+   "id": "L21",
+   "no": 21,
+   "from": {
+    "eq": "F-504",
+    "port": "out"
+   },
+   "to": {
+    "eq": "T-505",
+    "port": "d"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 288000,
+    "t": 25,
+    "p": 9,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 288000
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a116",
+     "kind": "gate",
+     "tag": "HV-5045",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a123",
+     "kind": "sdv",
+     "tag": "SDV-556",
+     "side": "from",
+     "auto": true,
+     "fail": "FC"
+    }
+   ],
+   "insulation": "N",
+   "cls": "A3K"
+  },
+  {
+   "id": "L22",
+   "no": 22,
+   "from": {
+    "eq": "T-505",
+    "port": "b"
+   },
+   "to": {
+    "eq": "BL-502",
+    "port": "i"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 576000,
+    "t": 25,
+    "p": 8.8,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 576000
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a37",
+     "kind": "fe",
+     "tag": "FE-509",
+     "side": "to",
+     "auto": true,
+     "loop": "509"
+    },
+    {
+     "id": "a40",
+     "kind": "sdv",
+     "tag": "SDV-510",
+     "side": "to",
+     "auto": true,
+     "fail": "FC"
+    },
+    {
+     "id": "a41",
+     "kind": "gate",
+     "tag": "HV-5027",
+     "side": "to",
+     "auto": true
+    },
+    {
+     "id": "a42",
+     "kind": "blind",
+     "tag": "SB-5028",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N",
+   "cls": "A3K"
+  },
+  {
+   "id": "L23",
+   "no": 23,
+   "from": {
+    "eq": "F-505",
+    "port": "out"
+   },
+   "to": {
+    "eq": "LD-501",
+    "port": "in"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 115200,
+    "t": 25,
+    "p": 4.3,
+    "rho": 800,
+    "mu": 1.6,
+    "comp": {
+     "Jet A-1": 115200
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a126",
+     "kind": "gate",
+     "tag": "HV-5047",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a133",
+     "kind": "sdv",
+     "tag": "SDV-562",
+     "side": "from",
+     "auto": true,
+     "fail": "FC"
+    },
+    {
+     "id": "a134",
+     "kind": "gate",
+     "tag": "HV-5048",
+     "side": "to",
+     "auto": true
+    },
+    {
+     "id": "a135",
+     "kind": "sdv",
+     "tag": "SDV-563",
+     "side": "to",
+     "auto": true,
+     "fail": "FC"
+    },
+    {
+     "id": "a136",
+     "kind": "fe",
+     "tag": "FE-564",
+     "side": "to",
+     "auto": true,
+     "loop": "564"
+    }
+   ],
+   "insulation": "N",
+   "cls": "A3K"
+  },
+  {
+   "id": "L24",
+   "no": 24,
+   "from": {
+    "eq": "UL-502",
+    "port": "out"
+   },
+   "to": {
+    "eq": "P-505",
+    "port": "suc"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 21450,
+    "t": 25,
+    "p": 0.05,
+    "rho": 715,
+    "mu": 0.6,
+    "comp": {
+     "Avgas 100LL": 21450
+    },
+    "pv": 0.35
+   },
+   "items": [
+    {
+     "id": "a21",
+     "kind": "gate",
+     "tag": "HV-5017",
+     "side": "to",
+     "auto": true
+    },
+    {
+     "id": "a22",
+     "kind": "strainer",
+     "tag": "ST-5018",
+     "side": "to",
+     "auto": true
+    },
+    {
+     "id": "a145",
+     "kind": "gate",
+     "tag": "HV-5049",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a146",
+     "kind": "check",
+     "tag": "CK-5050",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a147",
+     "kind": "strainer",
+     "tag": "ST-5051",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a148",
+     "kind": "sdv",
+     "tag": "SDV-568",
+     "side": "from",
+     "auto": true,
+     "fail": "FC"
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L25",
+   "no": 25,
+   "from": {
+    "eq": "P-505",
+    "port": "dis"
+   },
+   "to": {
+    "eq": "F-506",
+    "port": "in"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 21450,
+    "t": 25,
+    "p": 3.5,
+    "rho": 715,
+    "mu": 0.6,
+    "comp": {
+     "Avgas 100LL": 21450
+    },
+    "pv": 0.35
+   },
+   "items": [
+    {
+     "id": "a23",
+     "kind": "check",
+     "tag": "CK-5019",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a24",
+     "kind": "gate",
+     "tag": "HV-5020",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a154",
+     "kind": "gate",
+     "tag": "HV-5052",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L26",
+   "no": 26,
+   "from": {
+    "eq": "F-506",
+    "port": "out"
+   },
+   "to": {
+    "eq": "T-506",
+    "port": "a"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 21450,
+    "t": 25,
+    "p": 3,
+    "rho": 715,
+    "mu": 0.6,
+    "comp": {
+     "Avgas 100LL": 21450
+    },
+    "pv": 0.35
+   },
+   "items": [
+    {
+     "id": "a155",
+     "kind": "gate",
+     "tag": "HV-5053",
+     "side": "from",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L27",
+   "no": 27,
+   "from": {
+    "eq": "T-506",
+    "port": "c"
+   },
+   "to": {
+    "eq": "TK-504",
+    "port": "in"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 21450,
+    "t": 25,
+    "p": 1,
+    "rho": 715,
+    "mu": 0.6,
+    "comp": {
+     "Avgas 100LL": 21450
+    },
+    "pv": 0.35
+   },
+   "items": [
+    {
+     "id": "a160",
+     "kind": "sdv",
+     "tag": "SDV-575",
+     "side": "to",
+     "auto": true,
+     "fail": "FC"
+    },
+    {
+     "id": "a161",
+     "kind": "gate",
+     "tag": "HV-5054",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L28",
+   "no": 28,
+   "from": {
+    "eq": "T-506",
+    "port": "d"
+   },
+   "to": {
+    "eq": "TK-505",
+    "port": "in"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 21450,
+    "t": 25,
+    "p": 1,
+    "rho": 715,
+    "mu": 0.6,
+    "comp": {
+     "Avgas 100LL": 21450
+    },
+    "pv": 0.35
+   },
+   "items": [
+    {
+     "id": "a173",
+     "kind": "sdv",
+     "tag": "SDV-582",
+     "side": "to",
+     "auto": true,
+     "fail": "FC"
+    },
+    {
+     "id": "a174",
+     "kind": "gate",
+     "tag": "HV-5056",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L29",
+   "no": 29,
+   "from": {
+    "eq": "TK-504",
+    "port": "out"
+   },
+   "to": {
+    "eq": "T-507",
+    "port": "c"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 21450,
+    "t": 25,
+    "p": 0.1,
+    "rho": 715,
+    "mu": 0.6,
+    "comp": {
+     "Avgas 100LL": 21450
+    },
+    "pv": 0.35
+   },
+   "items": [
+    {
+     "id": "a162",
+     "kind": "gate",
+     "tag": "HV-5055",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a163",
+     "kind": "sdv",
+     "tag": "SDV-576",
+     "side": "from",
+     "auto": true,
+     "fail": "FC"
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L30",
+   "no": 30,
+   "from": {
+    "eq": "TK-505",
+    "port": "out"
+   },
+   "to": {
+    "eq": "T-507",
+    "port": "d"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 21450,
+    "t": 25,
+    "p": 0.1,
+    "rho": 715,
+    "mu": 0.6,
+    "comp": {
+     "Avgas 100LL": 21450
+    },
+    "pv": 0.35
+   },
+   "items": [
+    {
+     "id": "a175",
+     "kind": "gate",
+     "tag": "HV-5057",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a176",
+     "kind": "sdv",
+     "tag": "SDV-583",
+     "side": "from",
+     "auto": true,
+     "fail": "FC"
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L31",
+   "no": 31,
+   "from": {
+    "eq": "T-507",
+    "port": "b"
+   },
+   "to": {
+    "eq": "P-506",
+    "port": "suc"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 21450,
+    "t": 25,
+    "p": 0.08,
+    "rho": 715,
+    "mu": 0.6,
+    "comp": {
+     "Avgas 100LL": 21450
+    },
+    "pv": 0.35
+   },
+   "items": [
+    {
+     "id": "a26",
+     "kind": "gate",
+     "tag": "HV-5021",
+     "side": "to",
+     "auto": true
+    },
+    {
+     "id": "a27",
+     "kind": "strainer",
+     "tag": "ST-5022",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L32",
+   "no": 32,
+   "from": {
+    "eq": "P-506",
+    "port": "dis"
+   },
+   "to": {
+    "eq": "F-507",
+    "port": "in"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 21450,
+    "t": 25,
+    "p": 5,
+    "rho": 715,
+    "mu": 0.6,
+    "comp": {
+     "Avgas 100LL": 21450
+    },
+    "pv": 0.35
+   },
+   "items": [
+    {
+     "id": "a28",
+     "kind": "check",
+     "tag": "CK-5023",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a29",
+     "kind": "gate",
+     "tag": "HV-5024",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a187",
+     "kind": "gate",
+     "tag": "HV-5058",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L33",
+   "no": 33,
+   "from": {
+    "eq": "F-507",
+    "port": "out"
+   },
+   "to": {
+    "eq": "LD-502",
+    "port": "in"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 21450,
+    "t": 25,
+    "p": 3.4,
+    "rho": 715,
+    "mu": 0.6,
+    "comp": {
+     "Avgas 100LL": 21450
+    },
+    "pv": 0.35
+   },
+   "items": [
+    {
+     "id": "a188",
+     "kind": "gate",
+     "tag": "HV-5059",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a195",
+     "kind": "sdv",
+     "tag": "SDV-594",
+     "side": "from",
+     "auto": true,
+     "fail": "FC"
+    },
+    {
+     "id": "a196",
+     "kind": "gate",
+     "tag": "HV-5060",
+     "side": "to",
+     "auto": true
+    },
+    {
+     "id": "a197",
+     "kind": "sdv",
+     "tag": "SDV-595",
+     "side": "to",
+     "auto": true,
+     "fail": "FC"
+    },
+    {
+     "id": "a198",
+     "kind": "fe",
+     "tag": "FE-596",
+     "side": "to",
+     "auto": true,
+     "loop": "596"
+    }
+   ],
+   "insulation": "N",
+   "cls": "A3K"
+  }
+ ],
+ "farm": {
+  "bunds": [
+   {
+    "id": "B1",
+    "name": "Jet A-1 tank bund",
+    "tanks": [
+     "TK-501",
+     "TK-502",
+     "TK-503"
+    ]
+   }
+  ]
+ },
+ "avia": {
+  "daily": {
+   "jet": 1200,
+   "avgas": 8
+  },
+  "hydrant": {
+   "source": "BL-502",
+   "e": -100,
+   "n": 200,
+   "together": 4,
+   "stands": [
+    {
+     "id": "S1",
+     "name": "1",
+     "code": "C"
+    },
+    {
+     "id": "S2",
+     "name": "2",
+     "code": "C"
+    },
+    {
+     "id": "S3",
+     "name": "3",
+     "code": "C"
+    },
+    {
+     "id": "S4",
+     "name": "4",
+     "code": "C"
+    },
+    {
+     "id": "S5",
+     "name": "5",
+     "code": "E"
+    },
+    {
+     "id": "S6",
+     "name": "6",
+     "code": "E"
+    },
+    {
+     "id": "S7",
+     "name": "7",
+     "code": "E"
+    }
+   ]
+  }
+ }
+}

@@ -1,7 +1,7 @@
 /** One P&ID sheet per equipment item, with its lines, valves, instruments and control signals. */
 import type { Instrument, Line, LineItem, Project } from '../core/types';
-import { isNode } from '../core/types';
-import { CATALOG, portAt } from '../core/catalog';
+import { isIsland, isNode, isTank } from '../core/types';
+import { CATALOG, filterKind, portAt } from '../core/catalog';
 import { resolve, type REq, type RLine } from '../core/resolve';
 import { fluid, npsLabel } from '../core/data';
 import { pumpItems } from '../core/piping';
@@ -12,7 +12,7 @@ import { Pen, frame, wrap, textW, type Hit, type Sheet } from './ir';
 import { drawEquipment, drawItem, bubble, psvSymbol } from './symbols';
 import { titleBlock, docNumber, pidKey } from '../docs/register';
 
-const SCALE: Partial<Record<string, number>> = { column: 1.15, vessel_h: 1.6, vessel_v: 1.6, pump: 2, compressor: 1.8, hx: 1.8, aircooler: 1.7, tank: 1.6, reactor: 1.7, filter: 1.9, heater: 1.5 };
+const SCALE: Partial<Record<string, number>> = { column: 1.15, vessel_h: 1.6, vessel_v: 1.6, pump: 2, compressor: 1.8, hx: 1.8, aircooler: 1.7, tank: 1.6, reactor: 1.7, filter: 1.9, heater: 1.5, tank_h: 1.7, load: 1.7, unload: 1.7 };
 export const pidItems = (p: Project) => p.equipment.filter(e => !isNode(e.type));
 
 type Slot = { item?: LineItem; insts: Instrument[]; tee?: boolean };
@@ -20,7 +20,10 @@ interface Lane { line: RLine; side: 'L' | 'R'; y: number; px: number; py: number
 
 /** Equipment sheet that shows a tee and its branches */
 export function teeOwner(p: Project, tee: string): string | undefined {
-  const major = (id: string) => { const e = p.equipment.find(q => q.id === id); return !!e && !isNode(e.type); }, l = p.lines.find(x => x.to.eq === tee && major(x.from.eq)) ?? p.lines.find(x => x.from.eq === tee && major(x.to.eq)); if (!l) return;
+  const major = (id: string) => { const e = p.equipment.find(q => q.id === id); return !!e && !isNode(e.type); }, ins = p.lines.filter(x => x.to.eq === tee), out = p.lines.filter(x => x.from.eq === tee);
+  // Where a battery limit joins other lines, only the sheet downstream shows them all
+  if (ins.length > 1 && out.length === 1 && major(out[0].to.eq) && ins.some(x => !major(x.from.eq))) return out[0].to.eq;
+  const l = p.lines.find(x => x.to.eq === tee && major(x.from.eq)) ?? p.lines.find(x => x.from.eq === tee && major(x.to.eq)); if (!l) return;
   return l.to.eq === tee ? l.from.eq : l.to.eq;
 }
 
@@ -132,7 +135,7 @@ export function pid(p: Project, id: string): Sheet {
       l.branches.forEach((b, i) => { b.y = l.y + i * GAP; if (i) pen.line(xt, l.y, xt, b.y, ly); drawLane(b, xt, b.y, x1); flat.push(b); });
     } else drawLane(l, start, l.y, x1);
   }
-  drawEquipment(pen.at(cx, cy, k), e.type, '', e.dims.roof); hits.push({ k: 'eq', id, x: cx, y: cy, r: Math.min(hw, hh) });
+  drawEquipment(pen.at(cx, cy, k), e.type, '', e.dims.roof, filterKind(e)); hits.push({ k: 'eq', id, x: cx, y: cy, r: Math.min(hw, hh) });
 
   // Instruments on the equipment, grouped by loop
   const groups = [...new Map(p.instruments.filter(i => i.on.kind === 'eq' && i.on.id === id).map(i => [i.loop, 0])).keys()].map(lp => p.instruments.filter(i => i.loop === lp && i.on.kind === 'eq' && i.on.id === id));
@@ -144,10 +147,11 @@ export function pid(p: Project, id: string): Sheet {
     if (j) pen.line(bx - dx * 7.8, by - dy * 7.8, bx - dx * 5.2, by - dy * 5.2, 'SIGNAL', { dash: true });
     bubble(pen, bx, by, q.fn, q.loop, q.loc); if (q.acts) ctrl.push({ x: bx, y: by, i: q, from: side, s: dx || 1 });
   });
-  if (e.type === 'vessel_h' || e.type === 'compressor' || e.type === 'aircooler' || e.type === 'hx' || e.type === 'pump') {
-    const bottom = e.type === 'vessel_h' ? groups.filter(level) : groups.filter(g => g[0].fn !== 'PSV'), top = e.type === 'vessel_h' ? groups.filter(g => !level(g)) : groups.filter(g => g[0].fn === 'PSV');
-    const bx0 = e.type === 'vessel_h' ? cx - hw + 2.5 : cx - (bottom.length - 1) * 8, wp = e.type === 'vessel_h' && lanes.some(l => l.dir === 'D' && l.px < cx) ? 12.2 : 16;
-    bottom.forEach((g, i) => { const x = bx0 + i * wp, yb = cy + hh + (e.type === 'compressor' ? 26 : 14); pen.line(x, e.type === 'compressor' ? cy + casing(x) : e.type === 'vessel_h' ? cy + hh * Math.sqrt(Math.max(0, 1 - Math.max(0, (cx - hw + 10.4 - x) / 10.4) ** 2)) : cy + hh * 0.96, x, yb - 5.2, 'INSTR'); draw(g, x, yb, 0, 1, 'D'); });
+  const lying = e.type === 'vessel_h' || e.type === 'tank_h';
+  if (lying || isIsland(e.type) || e.type === 'compressor' || e.type === 'aircooler' || e.type === 'hx' || e.type === 'pump') {
+    const bottom = lying ? groups.filter(level) : groups.filter(g => g[0].fn !== 'PSV'), top = lying ? groups.filter(g => !level(g)) : groups.filter(g => g[0].fn === 'PSV');
+    const bx0 = lying ? cx - hw + 2.5 : cx - (bottom.length - 1) * 8, wp = lying && lanes.some(l => l.dir === 'D' && l.px < cx) ? 12.2 : 16;
+    bottom.forEach((g, i) => { const x = bx0 + i * wp, yb = cy + hh + (e.type === 'compressor' ? 26 : 14); pen.line(x, e.type === 'compressor' ? cy + casing(x) : lying ? cy + hh * Math.sqrt(Math.max(0, 1 - Math.max(0, (cx - hw + 10.4 - x) / 10.4) ** 2)) : cy + hh * 0.96, x, yb - 5.2, 'INSTR'); draw(g, x, yb, 0, 1, 'D'); });
     top.forEach((g, i) => { const x = e.type === 'compressor' ? cx + hw - 10 : cx - 24 + i * 17, yb = cy - hh - 15; pen.line(x, e.type === 'compressor' ? cy - casing(x) : cy - hh, x, g[0].fn === 'PSV' ? yb + 4 : yb + 5.2, 'INSTR'); draw(g, x, yb, 0, -1, 'U'); });
   } else {
     const taken: Record<'L' | 'R', [number, number][]> = { L: [], R: [] };
@@ -206,7 +210,7 @@ export function pid(p: Project, id: string): Sheet {
   }
   // Header data and notes
   pen.text(16, 18, e.fullTag, 4.5, 'l', { b: true }).text(16, 23, e.service, 2.8);
-  const data: string[] = [...e.summary.map(s => `${s[0]}: ${s[1]}`), e.sides ? e.sides.map(s => `${s.name}: ${sig(s.dp)} barg / ${s.dt} degC`).join('   ') : `Design: ${e.type === 'tank' ? 'atmospheric' : `${sig(e.dp)} barg`} / ${e.dt} degC`, `Material: ${e.material}`, ...(e.motor && !e.summary.some(s => s[0] === 'Motor') ? [`Motor: ${e.motor} kW`] : [])];
+  const data: string[] = [...e.summary.map(s => `${s[0]}: ${s[1]}`), e.sides ? e.sides.map(s => `${s.name}: ${sig(s.dp)} barg / ${s.dt} degC`).join('   ') : `Design: ${isTank(e.type) ? 'atmospheric' : `${sig(e.dp)} barg`} / ${e.dt} degC`, `Material: ${e.material}`, ...(e.motor && !e.summary.some(s => s[0] === 'Motor') ? [`Motor: ${e.motor} kW`] : [])];
   data.forEach((s, i) => pen.text(16, 28 + i * 3.8, s, 2.2));
   const notes = ['1. Symbols and identification per ISA-5.1.', '2. Valves, instruments and trips are proposed by rule and need HAZOP and vendor confirmation.', '3. High-point vents and low-point drains are on the isometrics. Control-valve bypasses are not shown.'];
   if (e.spared) notes.push(`${notes.length + 1}. ${e.tag}B is identical to ${e.tag}A. Edit valves on the A side; the B side follows.`);

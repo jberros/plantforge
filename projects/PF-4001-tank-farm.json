@@ -1,0 +1,1463 @@
+{
+ "schema": 1,
+ "id": "fe04b056-18cc-4452-b305-d06906790e00",
+ "client": "Client name",
+ "contractor": "Contractor name",
+ "location": "Site location",
+ "phase": "FEED",
+ "basis": {
+  "site": "Coastal, industrial atmosphere",
+  "ambientMin": 2,
+  "ambientMax": 42,
+  "ambientDesign": 35,
+  "windSpeed": 45,
+  "seismic": "To be confirmed for site",
+  "soilBearing": 150,
+  "corrosionAllowance": 3,
+  "designLife": 25,
+  "codes": {
+   "vessels": "ASME BPVC VIII-1",
+   "piping": "ASME B31.3",
+   "tanks": "API 650",
+   "pumps": "API 610",
+   "exchangers": "TEMA R / API 660",
+   "electrical": "IEC",
+   "relief": "API 520 / 521"
+  },
+  "voltageMV": 6600,
+  "voltageLV": 400,
+  "frequency": 50,
+  "northDeg": 0
+ },
+ "instruments": [
+  {
+   "id": "i5",
+   "fn": "PG",
+   "loop": "401",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L7"
+   },
+   "service": "Crude transfer pumps, discharge pressure",
+   "auto": true
+  },
+  {
+   "id": "i10",
+   "fn": "PG",
+   "loop": "402",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L10"
+   },
+   "service": "Gasoline loading pumps, discharge pressure",
+   "auto": true
+  },
+  {
+   "id": "i15",
+   "fn": "PG",
+   "loop": "403",
+   "loc": "local",
+   "on": {
+    "kind": "line",
+    "id": "L13"
+   },
+   "service": "Diesel loading pumps, discharge pressure",
+   "auto": true
+  },
+  {
+   "id": "i20",
+   "fn": "FT",
+   "loop": "405",
+   "loc": "field",
+   "on": {
+    "kind": "line",
+    "id": "L1"
+   },
+   "service": "Crude oil from pipeline, flow",
+   "auto": true
+  },
+  {
+   "id": "i21",
+   "fn": "FI",
+   "loop": "405",
+   "loc": "dcs",
+   "on": {
+    "kind": "line",
+    "id": "L1"
+   },
+   "service": "Crude oil from pipeline, flow",
+   "auto": true
+  },
+  {
+   "id": "i26",
+   "fn": "FT",
+   "loop": "407",
+   "loc": "field",
+   "on": {
+    "kind": "line",
+    "id": "L8"
+   },
+   "service": "Gasoline from refinery, flow",
+   "auto": true
+  },
+  {
+   "id": "i27",
+   "fn": "FI",
+   "loop": "407",
+   "loc": "dcs",
+   "on": {
+    "kind": "line",
+    "id": "L8"
+   },
+   "service": "Gasoline from refinery, flow",
+   "auto": true
+  },
+  {
+   "id": "i32",
+   "fn": "FT",
+   "loop": "409",
+   "loc": "field",
+   "on": {
+    "kind": "line",
+    "id": "L11"
+   },
+   "service": "Diesel from refinery, flow",
+   "auto": true
+  },
+  {
+   "id": "i33",
+   "fn": "FI",
+   "loop": "409",
+   "loc": "dcs",
+   "on": {
+    "kind": "line",
+    "id": "L11"
+   },
+   "service": "Diesel from refinery, flow",
+   "auto": true
+  },
+  {
+   "id": "i35",
+   "fn": "FT",
+   "loop": "410",
+   "loc": "field",
+   "on": {
+    "kind": "line",
+    "id": "L7"
+   },
+   "service": "Crude oil to refinery, flow",
+   "auto": true
+  },
+  {
+   "id": "i36",
+   "fn": "FQI",
+   "loop": "410",
+   "loc": "dcs",
+   "on": {
+    "kind": "line",
+    "id": "L7"
+   },
+   "service": "Crude oil to refinery, flow and total",
+   "auto": true
+  },
+  {
+   "id": "i41",
+   "fn": "FT",
+   "loop": "412",
+   "loc": "field",
+   "on": {
+    "kind": "line",
+    "id": "L10"
+   },
+   "service": "Gasoline to truck loading, flow",
+   "auto": true
+  },
+  {
+   "id": "i42",
+   "fn": "FQI",
+   "loop": "412",
+   "loc": "dcs",
+   "on": {
+    "kind": "line",
+    "id": "L10"
+   },
+   "service": "Gasoline to truck loading, flow and total",
+   "auto": true
+  },
+  {
+   "id": "i47",
+   "fn": "FT",
+   "loop": "414",
+   "loc": "field",
+   "on": {
+    "kind": "line",
+    "id": "L13"
+   },
+   "service": "Diesel to truck loading, flow",
+   "auto": true
+  },
+  {
+   "id": "i48",
+   "fn": "FQI",
+   "loop": "414",
+   "loc": "dcs",
+   "on": {
+    "kind": "line",
+    "id": "L13"
+   },
+   "service": "Diesel to truck loading, flow and total",
+   "auto": true
+  },
+  {
+   "id": "i56",
+   "fn": "LT",
+   "loop": "418",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "TK-401"
+   },
+   "service": "TK-401 level",
+   "auto": true
+  },
+  {
+   "id": "i57",
+   "fn": "LI",
+   "loop": "418",
+   "loc": "dcs",
+   "on": {
+    "kind": "eq",
+    "id": "TK-401"
+   },
+   "service": "TK-401 level",
+   "auto": true
+  },
+  {
+   "id": "i58",
+   "fn": "LZT",
+   "loop": "419",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "TK-401"
+   },
+   "service": "TK-401 level, safety",
+   "auto": true
+  },
+  {
+   "id": "i59",
+   "fn": "LZAHH",
+   "loop": "419",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "TK-401"
+   },
+   "service": "TK-401 high-high level",
+   "auto": true
+  },
+  {
+   "id": "i60",
+   "fn": "LZALL",
+   "loop": "419",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "TK-401"
+   },
+   "service": "TK-401 low-low level",
+   "auto": true
+  },
+  {
+   "id": "i65",
+   "fn": "LT",
+   "loop": "422",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "TK-402"
+   },
+   "service": "TK-402 level",
+   "auto": true
+  },
+  {
+   "id": "i66",
+   "fn": "LI",
+   "loop": "422",
+   "loc": "dcs",
+   "on": {
+    "kind": "eq",
+    "id": "TK-402"
+   },
+   "service": "TK-402 level",
+   "auto": true
+  },
+  {
+   "id": "i67",
+   "fn": "LZT",
+   "loop": "423",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "TK-402"
+   },
+   "service": "TK-402 level, safety",
+   "auto": true
+  },
+  {
+   "id": "i68",
+   "fn": "LZAHH",
+   "loop": "423",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "TK-402"
+   },
+   "service": "TK-402 high-high level",
+   "auto": true
+  },
+  {
+   "id": "i69",
+   "fn": "LZALL",
+   "loop": "423",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "TK-402"
+   },
+   "service": "TK-402 low-low level",
+   "auto": true
+  },
+  {
+   "id": "i72",
+   "fn": "LT",
+   "loop": "424",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "TK-403"
+   },
+   "service": "TK-403 level",
+   "auto": true
+  },
+  {
+   "id": "i73",
+   "fn": "LI",
+   "loop": "424",
+   "loc": "dcs",
+   "on": {
+    "kind": "eq",
+    "id": "TK-403"
+   },
+   "service": "TK-403 level",
+   "auto": true
+  },
+  {
+   "id": "i74",
+   "fn": "LZT",
+   "loop": "425",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "TK-403"
+   },
+   "service": "TK-403 level, safety",
+   "auto": true
+  },
+  {
+   "id": "i75",
+   "fn": "LZAHH",
+   "loop": "425",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "TK-403"
+   },
+   "service": "TK-403 high-high level",
+   "auto": true
+  },
+  {
+   "id": "i76",
+   "fn": "LZALL",
+   "loop": "425",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "TK-403"
+   },
+   "service": "TK-403 low-low level",
+   "auto": true
+  },
+  {
+   "id": "i79",
+   "fn": "LT",
+   "loop": "426",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "TK-404"
+   },
+   "service": "TK-404 level",
+   "auto": true
+  },
+  {
+   "id": "i80",
+   "fn": "LI",
+   "loop": "426",
+   "loc": "dcs",
+   "on": {
+    "kind": "eq",
+    "id": "TK-404"
+   },
+   "service": "TK-404 level",
+   "auto": true
+  },
+  {
+   "id": "i81",
+   "fn": "LZT",
+   "loop": "427",
+   "loc": "field",
+   "on": {
+    "kind": "eq",
+    "id": "TK-404"
+   },
+   "service": "TK-404 level, safety",
+   "auto": true
+  },
+  {
+   "id": "i82",
+   "fn": "LZAHH",
+   "loop": "427",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "TK-404"
+   },
+   "service": "TK-404 high-high level",
+   "auto": true
+  },
+  {
+   "id": "i83",
+   "fn": "LZALL",
+   "loop": "427",
+   "loc": "sis",
+   "on": {
+    "kind": "eq",
+    "id": "TK-404"
+   },
+   "service": "TK-404 low-low level",
+   "auto": true
+  },
+  {
+   "id": "i84",
+   "fn": "PVRV",
+   "loop": "428",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "TK-404"
+   },
+   "service": "TK-404 pressure / vacuum relief",
+   "auto": true
+  },
+  {
+   "id": "i85",
+   "fn": "ERV",
+   "loop": "429",
+   "loc": "local",
+   "on": {
+    "kind": "eq",
+    "id": "TK-404"
+   },
+   "service": "TK-404 emergency venting",
+   "auto": true
+  }
+ ],
+ "docs": {},
+ "updated": "2026-12-28T18:55:39.286Z",
+ "name": "Crude and product tank farm",
+ "number": "PF-4001",
+ "industry": "Oil & Gas",
+ "unit": "Unit 400, Storage",
+ "area": 400,
+ "description": "Crude oil arrives by pipeline and is held in two external floating roof tanks, then pumped to the refinery. Gasoline is stored in a tank with an internal floating roof and diesel in a fixed cone roof tank; both are pumped to truck loading. Each pair of tanks shares a bund.",
+ "rack": {
+  "e0": 2,
+  "e1": 140,
+  "n": 60,
+  "width": 6,
+  "el": 5.5
+ },
+ "equipment": [
+  {
+   "id": "BL-401",
+   "tag": "BL-401",
+   "type": "bl_in",
+   "service": "Crude oil from pipeline",
+   "x": 50,
+   "y": 117,
+   "e": 0,
+   "n": 61,
+   "el": 5.5,
+   "rot": 0,
+   "params": {},
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "BL-402",
+   "tag": "BL-402",
+   "type": "bl_out",
+   "service": "Crude oil to refinery",
+   "x": 792,
+   "y": 200,
+   "e": 144,
+   "n": 61.5,
+   "el": 5.5,
+   "rot": 180,
+   "params": {},
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "BL-403",
+   "tag": "BL-403",
+   "type": "bl_in",
+   "service": "Gasoline from refinery",
+   "x": 50,
+   "y": 347,
+   "e": 0,
+   "n": 59.4,
+   "el": 5.5,
+   "rot": 0,
+   "params": {},
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "BL-404",
+   "tag": "BL-404",
+   "type": "bl_out",
+   "service": "Gasoline to truck loading",
+   "x": 792,
+   "y": 330,
+   "e": 144,
+   "n": 59.4,
+   "el": 5.5,
+   "rot": 180,
+   "params": {},
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "BL-405",
+   "tag": "BL-405",
+   "type": "bl_in",
+   "service": "Diesel from refinery",
+   "x": 50,
+   "y": 447,
+   "e": 0,
+   "n": 58,
+   "el": 5.5,
+   "rot": 0,
+   "params": {},
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "BL-406",
+   "tag": "BL-406",
+   "type": "bl_out",
+   "service": "Diesel to truck loading",
+   "x": 792,
+   "y": 430,
+   "e": 144,
+   "n": 58,
+   "el": 5.5,
+   "rot": 180,
+   "params": {},
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "T-401",
+   "tag": "T-401",
+   "type": "tee",
+   "service": "Crude to either tank",
+   "x": 140,
+   "y": 117,
+   "e": 14,
+   "n": 61.6,
+   "el": 6.7,
+   "rot": 0,
+   "params": {},
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "T-402",
+   "tag": "T-402",
+   "type": "tee",
+   "service": "Crude from either tank",
+   "x": 520,
+   "y": 217,
+   "e": 63,
+   "n": 79,
+   "el": 0.85,
+   "rot": 0,
+   "params": {},
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "TK-401",
+   "tag": "TK-401",
+   "type": "tank",
+   "service": "Crude oil tank",
+   "x": 280,
+   "y": 100,
+   "e": 38,
+   "n": 120,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "D": 30,
+    "H": 14.5,
+    "roof": 2,
+    "mixers": 1
+   },
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "TK-402",
+   "tag": "TK-402",
+   "type": "tank",
+   "service": "Crude oil tank",
+   "x": 280,
+   "y": 215,
+   "e": 88,
+   "n": 120,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "D": 30,
+    "H": 14.5,
+    "roof": 2,
+    "mixers": 1
+   },
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "TK-403",
+   "tag": "TK-403",
+   "type": "tank",
+   "service": "Gasoline tank",
+   "x": 280,
+   "y": 330,
+   "e": 32,
+   "n": 14,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "D": 20,
+    "H": 14.5,
+    "roof": 1
+   },
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "TK-404",
+   "tag": "TK-404",
+   "type": "tank",
+   "service": "Diesel tank",
+   "x": 280,
+   "y": 430,
+   "e": 78,
+   "n": 14,
+   "el": 0,
+   "rot": 0,
+   "params": {
+    "D": 24,
+    "H": 14.5
+   },
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "P-401",
+   "tag": "P-401",
+   "type": "pump",
+   "service": "Crude transfer pumps",
+   "x": 620,
+   "y": 217,
+   "e": 110,
+   "n": 70,
+   "el": 0,
+   "rot": 90,
+   "params": {},
+   "material": "Carbon steel (SA-516-70)",
+   "spared": true
+  },
+  {
+   "id": "P-402",
+   "tag": "P-402",
+   "type": "pump",
+   "service": "Gasoline loading pumps",
+   "x": 540,
+   "y": 347,
+   "e": 56,
+   "n": 50,
+   "el": 0,
+   "rot": 90,
+   "params": {},
+   "material": "Carbon steel (SA-516-70)",
+   "spared": true
+  },
+  {
+   "id": "P-403",
+   "tag": "P-403",
+   "type": "pump",
+   "service": "Diesel loading pumps",
+   "x": 540,
+   "y": 447,
+   "e": 104,
+   "n": 50,
+   "el": 0,
+   "rot": 90,
+   "params": {},
+   "material": "Carbon steel (SA-516-70)",
+   "spared": true
+  }
+ ],
+ "lines": [
+  {
+   "id": "L1",
+   "no": 1,
+   "from": {
+    "eq": "BL-401",
+    "port": "o"
+   },
+   "to": {
+    "eq": "T-401",
+    "port": "a"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 425000,
+    "t": 25,
+    "p": 4,
+    "rho": 850,
+    "mu": 8,
+    "comp": {
+     "Crude oil": 425000
+    },
+    "pv": 0.55
+   },
+   "items": [
+    {
+     "id": "a16",
+     "kind": "blind",
+     "tag": "SB-4013",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a17",
+     "kind": "gate",
+     "tag": "HV-4014",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a18",
+     "kind": "sdv",
+     "tag": "SDV-404",
+     "side": "from",
+     "auto": true,
+     "fail": "FC"
+    },
+    {
+     "id": "a19",
+     "kind": "fe",
+     "tag": "FE-405",
+     "side": "from",
+     "auto": true,
+     "loop": "405"
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L2",
+   "no": 2,
+   "from": {
+    "eq": "T-401",
+    "port": "b"
+   },
+   "to": {
+    "eq": "TK-401",
+    "port": "in"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 212500,
+    "t": 25,
+    "p": 2.5,
+    "rho": 850,
+    "mu": 8,
+    "comp": {
+     "Crude oil": 212500
+    },
+    "pv": 0.55
+   },
+   "items": [
+    {
+     "id": "a52",
+     "kind": "sdv",
+     "tag": "SDV-416",
+     "side": "to",
+     "auto": true,
+     "fail": "FC"
+    },
+    {
+     "id": "a53",
+     "kind": "gate",
+     "tag": "HV-4025",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L3",
+   "no": 3,
+   "from": {
+    "eq": "T-401",
+    "port": "d"
+   },
+   "to": {
+    "eq": "TK-402",
+    "port": "in"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 212500,
+    "t": 25,
+    "p": 2.5,
+    "rho": 850,
+    "mu": 8,
+    "comp": {
+     "Crude oil": 212500
+    },
+    "pv": 0.55
+   },
+   "items": [
+    {
+     "id": "a61",
+     "kind": "sdv",
+     "tag": "SDV-420",
+     "side": "to",
+     "auto": true,
+     "fail": "FC"
+    },
+    {
+     "id": "a62",
+     "kind": "gate",
+     "tag": "HV-4027",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L4",
+   "no": 4,
+   "from": {
+    "eq": "TK-401",
+    "port": "out"
+   },
+   "to": {
+    "eq": "T-402",
+    "port": "c"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 212500,
+    "t": 25,
+    "p": 0.6,
+    "rho": 850,
+    "mu": 8,
+    "comp": {
+     "Crude oil": 212500
+    },
+    "pv": 0.55
+   },
+   "items": [
+    {
+     "id": "a54",
+     "kind": "gate",
+     "tag": "HV-4026",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a55",
+     "kind": "sdv",
+     "tag": "SDV-417",
+     "side": "from",
+     "auto": true,
+     "fail": "FC"
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L5",
+   "no": 5,
+   "from": {
+    "eq": "TK-402",
+    "port": "out"
+   },
+   "to": {
+    "eq": "T-402",
+    "port": "a"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 212500,
+    "t": 25,
+    "p": 0.6,
+    "rho": 850,
+    "mu": 8,
+    "comp": {
+     "Crude oil": 212500
+    },
+    "pv": 0.55
+   },
+   "items": [
+    {
+     "id": "a63",
+     "kind": "gate",
+     "tag": "HV-4028",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a64",
+     "kind": "sdv",
+     "tag": "SDV-421",
+     "side": "from",
+     "auto": true,
+     "fail": "FC"
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L6",
+   "no": 6,
+   "from": {
+    "eq": "T-402",
+    "port": "b"
+   },
+   "to": {
+    "eq": "P-401",
+    "port": "suc"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 425000,
+    "t": 25,
+    "p": 0.5,
+    "rho": 850,
+    "mu": 8,
+    "comp": {
+     "Crude oil": 425000
+    },
+    "pv": 0.55
+   },
+   "items": [
+    {
+     "id": "a1",
+     "kind": "gate",
+     "tag": "HV-4001",
+     "side": "to",
+     "auto": true
+    },
+    {
+     "id": "a2",
+     "kind": "strainer",
+     "tag": "ST-4002",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L7",
+   "no": 7,
+   "from": {
+    "eq": "P-401",
+    "port": "dis"
+   },
+   "to": {
+    "eq": "BL-402",
+    "port": "i"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 425000,
+    "t": 25,
+    "p": 8,
+    "rho": 850,
+    "mu": 8,
+    "comp": {
+     "Crude oil": 425000
+    },
+    "pv": 0.55
+   },
+   "items": [
+    {
+     "id": "a3",
+     "kind": "check",
+     "tag": "CK-4003",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a4",
+     "kind": "gate",
+     "tag": "HV-4004",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a34",
+     "kind": "fe",
+     "tag": "FE-410",
+     "side": "to",
+     "auto": true,
+     "loop": "410"
+    },
+    {
+     "id": "a37",
+     "kind": "sdv",
+     "tag": "SDV-411",
+     "side": "to",
+     "auto": true,
+     "fail": "FC"
+    },
+    {
+     "id": "a38",
+     "kind": "gate",
+     "tag": "HV-4019",
+     "side": "to",
+     "auto": true
+    },
+    {
+     "id": "a39",
+     "kind": "blind",
+     "tag": "SB-4020",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L8",
+   "no": 8,
+   "from": {
+    "eq": "BL-403",
+    "port": "o"
+   },
+   "to": {
+    "eq": "TK-403",
+    "port": "in"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 111000,
+    "t": 25,
+    "p": 3,
+    "rho": 740,
+    "mu": 0.5,
+    "comp": {
+     "Gasoline": 111000
+    },
+    "pv": 0.6
+   },
+   "items": [
+    {
+     "id": "a22",
+     "kind": "blind",
+     "tag": "SB-4015",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a23",
+     "kind": "gate",
+     "tag": "HV-4016",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a24",
+     "kind": "sdv",
+     "tag": "SDV-406",
+     "side": "from",
+     "auto": true,
+     "fail": "FC"
+    },
+    {
+     "id": "a25",
+     "kind": "fe",
+     "tag": "FE-407",
+     "side": "from",
+     "auto": true,
+     "loop": "407"
+    },
+    {
+     "id": "a70",
+     "kind": "gate",
+     "tag": "HV-4029",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L9",
+   "no": 9,
+   "from": {
+    "eq": "TK-403",
+    "port": "out"
+   },
+   "to": {
+    "eq": "P-402",
+    "port": "suc"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 111000,
+    "t": 25,
+    "p": 0.5,
+    "rho": 740,
+    "mu": 0.5,
+    "comp": {
+     "Gasoline": 111000
+    },
+    "pv": 0.6
+   },
+   "items": [
+    {
+     "id": "a6",
+     "kind": "gate",
+     "tag": "HV-4005",
+     "side": "to",
+     "auto": true
+    },
+    {
+     "id": "a7",
+     "kind": "strainer",
+     "tag": "ST-4006",
+     "side": "to",
+     "auto": true
+    },
+    {
+     "id": "a71",
+     "kind": "gate",
+     "tag": "HV-4030",
+     "side": "from",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L10",
+   "no": 10,
+   "from": {
+    "eq": "P-402",
+    "port": "dis"
+   },
+   "to": {
+    "eq": "BL-404",
+    "port": "i"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 111000,
+    "t": 25,
+    "p": 5,
+    "rho": 740,
+    "mu": 0.5,
+    "comp": {
+     "Gasoline": 111000
+    },
+    "pv": 0.6
+   },
+   "items": [
+    {
+     "id": "a8",
+     "kind": "check",
+     "tag": "CK-4007",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a9",
+     "kind": "gate",
+     "tag": "HV-4008",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a40",
+     "kind": "fe",
+     "tag": "FE-412",
+     "side": "to",
+     "auto": true,
+     "loop": "412"
+    },
+    {
+     "id": "a43",
+     "kind": "sdv",
+     "tag": "SDV-413",
+     "side": "to",
+     "auto": true,
+     "fail": "FC"
+    },
+    {
+     "id": "a44",
+     "kind": "gate",
+     "tag": "HV-4021",
+     "side": "to",
+     "auto": true
+    },
+    {
+     "id": "a45",
+     "kind": "blind",
+     "tag": "SB-4022",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L11",
+   "no": 11,
+   "from": {
+    "eq": "BL-405",
+    "port": "o"
+   },
+   "to": {
+    "eq": "TK-404",
+    "port": "in"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 126000,
+    "t": 25,
+    "p": 3,
+    "rho": 840,
+    "mu": 3.5,
+    "comp": {
+     "Diesel": 126000
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a28",
+     "kind": "blind",
+     "tag": "SB-4017",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a29",
+     "kind": "gate",
+     "tag": "HV-4018",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a30",
+     "kind": "sdv",
+     "tag": "SDV-408",
+     "side": "from",
+     "auto": true,
+     "fail": "FC"
+    },
+    {
+     "id": "a31",
+     "kind": "fe",
+     "tag": "FE-409",
+     "side": "from",
+     "auto": true,
+     "loop": "409"
+    },
+    {
+     "id": "a77",
+     "kind": "gate",
+     "tag": "HV-4031",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L12",
+   "no": 12,
+   "from": {
+    "eq": "TK-404",
+    "port": "out"
+   },
+   "to": {
+    "eq": "P-403",
+    "port": "suc"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 126000,
+    "t": 25,
+    "p": 0.5,
+    "rho": 840,
+    "mu": 3.5,
+    "comp": {
+     "Diesel": 126000
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a11",
+     "kind": "gate",
+     "tag": "HV-4009",
+     "side": "to",
+     "auto": true
+    },
+    {
+     "id": "a12",
+     "kind": "strainer",
+     "tag": "ST-4010",
+     "side": "to",
+     "auto": true
+    },
+    {
+     "id": "a78",
+     "kind": "gate",
+     "tag": "HV-4032",
+     "side": "from",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  },
+  {
+   "id": "L13",
+   "no": 13,
+   "from": {
+    "eq": "P-403",
+    "port": "dis"
+   },
+   "to": {
+    "eq": "BL-406",
+    "port": "i"
+   },
+   "fluid": "PL",
+   "stream": {
+    "phase": "L",
+    "flow": 126000,
+    "t": 25,
+    "p": 5,
+    "rho": 840,
+    "mu": 3.5,
+    "comp": {
+     "Diesel": 126000
+    },
+    "pv": 0.01
+   },
+   "items": [
+    {
+     "id": "a13",
+     "kind": "check",
+     "tag": "CK-4011",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a14",
+     "kind": "gate",
+     "tag": "HV-4012",
+     "side": "from",
+     "auto": true
+    },
+    {
+     "id": "a46",
+     "kind": "fe",
+     "tag": "FE-414",
+     "side": "to",
+     "auto": true,
+     "loop": "414"
+    },
+    {
+     "id": "a49",
+     "kind": "sdv",
+     "tag": "SDV-415",
+     "side": "to",
+     "auto": true,
+     "fail": "FC"
+    },
+    {
+     "id": "a50",
+     "kind": "gate",
+     "tag": "HV-4023",
+     "side": "to",
+     "auto": true
+    },
+    {
+     "id": "a51",
+     "kind": "blind",
+     "tag": "SB-4024",
+     "side": "to",
+     "auto": true
+    }
+   ],
+   "insulation": "N"
+  }
+ ],
+ "farm": {
+  "bunds": [
+   {
+    "id": "B1",
+    "name": "Crude tank bund",
+    "tanks": [
+     "TK-401",
+     "TK-402"
+    ]
+   },
+   {
+    "id": "B2",
+    "name": "Product tank bund",
+    "tanks": [
+     "TK-403",
+     "TK-404"
+    ]
+   }
+  ]
+ }
+}
