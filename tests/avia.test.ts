@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { airport, blank, oilGas, tankFarm } from '../src/core/templates';
-import { patchEquipment, patchProject, patchStream, parseProject } from '../src/core/edit';
+import { patchEquipment, patchLine, patchProject, setItems, patchStream, parseProject } from '../src/core/edit';
 import { PLANE, RFF, aviaChecks, auxiliaries, esdEffects, fleet, hydrant, hydrantItems, isAviation, loop, recovery, relaxation, rescue, stock, tankCycle } from '../src/core/avia';
 import { addStand, moveStand, patchStand, removeStand, setAvia, setHydrant, startHydrant, dropHydrant } from '../src/core/aviaedit';
 import { hydraulics } from '../src/core/calc';
@@ -11,9 +11,11 @@ import { trips } from '../src/core/rules';
 import { getSheet } from '../src/drawings';
 import { getDoc } from '../src/docs/reports';
 import { inPhase, register } from '../src/docs/register';
-import type { Project } from '../src/core/types';
+import type { Project, Stand } from '../src/core/types';
 
-const ok = (r: { ok: true; project: Project } | { ok: false; error: string }) => { if (!r.ok) throw new Error(r.error); return r.project; }, P = airport(), H = hydrant(P)!;
+const ok = (r: { ok: true; project: Project } | { ok: false; error: string }) => { if (!r.ok) throw new Error(r.error); return r.project; }, ROW: Stand[] = Array.from({ length: 7 }, (_, i) => ({ id: `S${i + 1}`, name: String(i + 1), code: i < 4 ? 'C' : 'E' }));
+/** The depot with a short row of seven stands, easy to follow by hand */
+const P = setHydrant(airport(), { e: -100, together: 4, peak: undefined, stands: ROW }), H = hydrant(P)!;
 
 describe('hydrant main', () => {
   it('agrees with a single pipe worked by hand', () => { const q = 0.1, h = hydraulics(q * 3600 * 800, 800, 1.6, 300), z = loop(2, [{ a: 0, b: 1, L: 400 }], [0, q], 300, 800, 1.6); expect(-z.p[1]).toBeCloseTo(h.dp100 * 4, 4); expect(z.q[0]).toBeCloseTo(q, 6); });
@@ -42,6 +44,24 @@ describe('fuel quality and equipment', () => {
   it('does not ask storage or one-at-a-time branches to balance, but still checks the rest', () => { const b = balances(P); expect(b.find(q => q.tag === 'TK-501')!.free).toMatch(/Storage/); expect(b.find(q => q.tag === 'T-502')!.free).toMatch(/one at a time/); expect(b.find(q => q.tag === 'T-501')!.free).toBeUndefined(); expect(balances(patchStream(P, 'L4', { flow: 1000 })).find(q => q.tag === 'T-501')!.ok).toBe(false); expect(balances(tankFarm()).every(q => !q.free)).toBe(true); });
   it('lists recovery, vehicles and the emergency shutdown', () => { expect(recovery(P).map(r => r.grade)).toEqual(['jet', 'avgas']); const v = fleet(P); expect(v.need).toBe(7); expect(v.dispensers).toBe(8); expect(aviaChecks(setAvia(P, { fleet: { dispensers: 3 } })).some(i => i.subject === 'Vehicles')).toBe(true); expect(esdEffects(P)[0].effects).toEqual(expect.arrayContaining(['Stop P-502A/B', 'Stop P-503A/B', 'Close XV-F1', 'Close XV-F2'])); expect(hydrantItems(P, H).find(i => i.item === 'Hydrant pit valve')!.qty).toBe(10); expect(auxiliaries(P).length).toBeGreaterThan(15); expect(auxiliaries(oilGas())).toEqual([]); });
   it('sets the fire category from the largest aircraft', () => { expect(rescue(P)).toMatchObject({ cat: 9, water: RFF[9][0] }); expect(rescue(patchStand(P, 'S7', { code: 'F' }))!.cat).toBe(10); });
+});
+
+describe('the sample with 25 stands', () => {
+  const A = airport(), h = hydrant(A)!;
+  it('has no open checks', () => { expect(checks(A)).toEqual([]); });
+  it('fuels turboprops by truck and leaves them off the ring', () => { expect(h.bays).toHaveLength(25); expect(h.wet).toHaveLength(15); expect(h.bays.filter(b => !b.pits.length).every(b => b.stand.code === 'T' && b.e + b.w / 2 <= h.ring.x0)).toBe(true); expect(h.sections.flatMap(s => s.stands).sort()).toEqual(h.wet.map(b => b.stand.name).sort()); expect(h.esd).toHaveLength(15); expect(h.wheeled).toHaveLength(25); expect(fleet(A).refuellers).toBe(3); expect(fleet(P).refuellers).toBe(2); });
+  it('takes the peak by aircraft size', () => { expect(h.demand).toBe(4 * 1200 + 2 * 3600); expect(h.busy).toHaveLength(6); const all = setHydrant(A, { peak: { C: 6, E: 5 } }); expect(hydrant(all)!.demand).toBe(6 * 1200 + 5 * 3600); expect(checks(all).some(i => /fuelling together/.test(i.text))).toBe(true); expect(hydrant(setHydrant(A, { peak: { C: 99 } }))!.busy).toHaveLength(10); });
+  it('gives a turboprop stand a pit when asked, and says so when no stand has one', () => { const q = patchStand(A, 'S10', { pits: 1 }); expect(hydrant(q)!.wet).toHaveLength(16); expect(hydrant(q)!.ring.x0).toBeLessThan(h.ring.x0); const dry = setHydrant(A, { stands: A.avia!.hydrant!.stands.filter(s => s.code === 'T') }); expect(hydrant(dry)).toBeNull(); expect(aviaChecks(dry).some(i => /No stand has a hydrant pit/.test(i.text))).toBe(true); });
+  it('keeps truck stands and the peak in the project file', () => { const q = patchStand(A, 'S20', { pits: 0 }), r = parseProject(JSON.stringify(q)); expect(r.ok && r.project.avia).toEqual(q.avia); });
+  it('draws and describes all stands', () => { const s = getSheet(A, 'AHL')!; for (const m of s.prims) for (const [x, y] of m.t === 'poly' ? m.pts : m.t === 'circle' ? [m.c] : [[m.x, m.y]]) { expect(x).toBeGreaterThanOrEqual(9); expect(x).toBeLessThanOrEqual(832); expect(y).toBeGreaterThanOrEqual(9); expect(y).toBeLessThanOrEqual(585); } expect(JSON.stringify(getDoc(A, 'AHB'))).toMatch(/By truck/); expect(getSheet(A, 'AHP')).toBeTruthy(); });
+});
+
+describe('one model behind every document', () => {
+  const p = tankFarm(), text = (q: Project, k: string) => JSON.stringify(getSheet(q, k)?.prims ?? getDoc(q, k)?.blocks), all = (q: Project, ks: string[]) => ks.map(k => text(q, k));
+  const differs = (q: Project, ks: string[]) => { const a = all(p, ks), b = all(q, ks); ks.forEach((k, i) => expect(b[i], k).not.toBe(a[i])); };
+  it('carries a new tank size into drawings, lists and requisition', () => differs(ok(patchEquipment(p, 'TK-404', { params: { D: 26, H: 14.5 } })), ['PFD', 'PID:TK-404', 'PLOT', 'TKF', 'TKG:TK-404', 'DS:TK-404', 'EQL', 'FDN', 'FPL', 'MR:TNK']));
+  it('carries a new pipe size into the P&ID, line list, isometric and material', () => differs(patchLine(p, 'L10', { nps: 8 }), ['PID:P-402', 'LL', 'ISO:L10', 'MTO', 'VL', 'MR:PIP']));
+  it('carries an added valve into the P&ID, isometric, valve list and material', () => differs(setItems(p, 'L10', [...p.lines.find(l => l.id === 'L10')!.items, { id: 'x', kind: 'globe', tag: 'HV-9999', side: 'to' }]), ['PID:P-402', 'ISO:L10', 'VL', 'MTO', 'MR:VLV']));
 });
 
 describe('editing the airport', () => {

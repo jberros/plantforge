@@ -134,15 +134,16 @@ export interface Review { id: string; phase: ProjectPhase; kind: 'progress' | 'f
 export interface HacRadii { vessel: number; pump: [number, number, number]; grade: [number, number, number]; light: [number, number, number]; lightUp: [number, number, number]; vent1: number; vent2: number; shell: number; joint: number; jointLight: number }
 export interface HacConfig { radii?: Partial<HacRadii>; /** Release size per pump or compressor, 0 low to 2 high */ mag?: Record<string, 0 | 1 | 2> }
 
-/** Aircraft size by ICAO code letter */
-export type StandCode = 'C' | 'D' | 'E' | 'F';
-export interface Stand { id: string; name: string; code: StandCode; /** hydrant pits */ pits?: number; /** fuelling flow of the whole stand, L/min */ flow?: number }
+/** Aircraft size by ICAO code letter; T is a turboprop, the small end of code C */
+export type StandCode = 'T' | 'C' | 'D' | 'E' | 'F';
+export interface Stand { id: string; name: string; code: StandCode; /** hydrant pits; 0 when a truck fuels the stand */ pits?: number; /** fuelling flow of the whole stand, L/min */ flow?: number }
 /** Apron hydrant system. Stands run from west to east with the aircraft nose to the north. */
 export interface HydrantConfig {
   /** Outgoing battery limit that feeds it */ source: string;
   /** West end and south edge of the apron, m */ e: number; n: number;
   stands: Stand[];
-  /** Stands fuelled at the same time */ together?: number;
+  /** Hydrant stands fuelled at the same time, the largest ones */ together?: number;
+  /** The same by aircraft size; takes the place of `together` */ peak?: Partial<Record<StandCode, number>>;
   /** Main size, NPS */ nps?: number;
 }
 export interface AviaConfig { /** Average sales, m3 a day */ daily?: { jet?: number; avgas?: number }; hydrant?: HydrantConfig; /** Vehicles owned */ fleet?: { dispensers?: number; refuellers?: number; avgas?: number } }

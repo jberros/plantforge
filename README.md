@@ -71,6 +71,8 @@ An aviation fuel project has everything above, plus:
 - a first estimate of pressure surge, the static relaxation time after each filter, settling time and days of stock
 - dispensers, refuelling trucks, test rig and laboratory, emergency shutdown, stand equipment and the airport fire category
 
+A stand with no pit is fuelled by truck and left off the ring; turboprop stands start that way. The peak is set by aircraft size, for example four medium and two wide-body stands together.
+
 Stand widths, pit positions and flows start from the largest aircraft of each ICAO code letter. Agree them with the airport. A transient study must confirm the surge estimate, and the operator's quality manual takes precedence over the plan the app writes.
 
 The two starting projects are also in [`projects`](projects), to open with **Project > Open project file**.

@@ -208,7 +208,7 @@ export const airport = () => base({
     [24, 'UL-502.out', 'P-505.suc', 'PL', av(30, 0.05)], [25, 'P-505.dis', 'F-506.in', 'PL', av(30, 3.5)], [26, 'F-506.out', 'T-506.a', 'PL', av(30, 3)], [27, 'T-506.c', 'TK-504.in', 'PL', av(30, 1)], [28, 'T-506.d', 'TK-505.in', 'PL', av(30, 1)], [29, 'TK-504.out', 'T-507.c', 'PL', av(30, 0.1)], [30, 'TK-505.out', 'T-507.d', 'PL', av(30, 0.1)], [31, 'T-507.b', 'P-506.suc', 'PL', av(30, 0.08)], [32, 'P-506.dis', 'F-507.in', 'PL', av(30, 5)], [33, 'F-507.out', 'LD-502.in', 'PL', av(30, 3.4), { cls: 'A3K' }],
   ]),
   farm: { bunds: [{ id: 'B1', name: 'Jet A-1 tank bund', tanks: ['TK-501', 'TK-502', 'TK-503'] }] },
-  avia: { daily: { jet: 1200, avgas: 8 }, hydrant: { source: 'BL-502', e: -100, n: 200, together: 4, stands: [1, 2, 3, 4].map(i => ({ id: `S${i}`, name: String(i), code: 'C' as const })).concat([5, 6, 7].map(i => ({ id: `S${i}`, name: String(i), code: 'E' as never }))) } },
+  avia: { daily: { jet: 1200, avgas: 8 }, hydrant: { source: 'BL-502', e: -560, n: 200, peak: { C: 4, E: 2 }, stands: Array.from({ length: 25 }, (_, i) => ({ id: `S${i + 1}`, name: String(i + 1), code: i < 10 ? 'T' as const : i < 20 ? 'C' as const : 'E' as const })) } },
 });
 
 export const blank = (): Project => base({

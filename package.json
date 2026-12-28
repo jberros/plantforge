@@ -1,6 +1,6 @@
 {
   "name": "plantforge",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Model-driven engineering deliverables for Oil & Gas, Petrochemical, Chemical and Aviation fuel projects",
   "private": true,
   "type": "module",

@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "id": "2017e332-9e90-490e-8126-263dad7ecf17",
+ "id": "4a9636e8-86e4-4587-ac16-2d403171fbb0",
  "client": "Client name",
  "contractor": "Contractor name",
  "location": "Site location",
@@ -1484,7 +1484,7 @@
   }
  ],
  "docs": {},
- "updated": "2026-12-28T18:55:39.304Z",
+ "updated": "2026-12-28T19:13:56.437Z",
  "name": "Airport fuel depot and hydrant system",
  "number": "PF-5001",
  "industry": "Aviation fuel",
@@ -3578,43 +3578,136 @@
   },
   "hydrant": {
    "source": "BL-502",
-   "e": -100,
+   "e": -560,
    "n": 200,
-   "together": 4,
+   "peak": {
+    "C": 4,
+    "E": 2
+   },
    "stands": [
     {
      "id": "S1",
      "name": "1",
-     "code": "C"
+     "code": "T"
     },
     {
      "id": "S2",
      "name": "2",
-     "code": "C"
+     "code": "T"
     },
     {
      "id": "S3",
      "name": "3",
-     "code": "C"
+     "code": "T"
     },
     {
      "id": "S4",
      "name": "4",
-     "code": "C"
+     "code": "T"
     },
     {
      "id": "S5",
      "name": "5",
-     "code": "E"
+     "code": "T"
     },
     {
      "id": "S6",
      "name": "6",
-     "code": "E"
+     "code": "T"
     },
     {
      "id": "S7",
      "name": "7",
+     "code": "T"
+    },
+    {
+     "id": "S8",
+     "name": "8",
+     "code": "T"
+    },
+    {
+     "id": "S9",
+     "name": "9",
+     "code": "T"
+    },
+    {
+     "id": "S10",
+     "name": "10",
+     "code": "T"
+    },
+    {
+     "id": "S11",
+     "name": "11",
+     "code": "C"
+    },
+    {
+     "id": "S12",
+     "name": "12",
+     "code": "C"
+    },
+    {
+     "id": "S13",
+     "name": "13",
+     "code": "C"
+    },
+    {
+     "id": "S14",
+     "name": "14",
+     "code": "C"
+    },
+    {
+     "id": "S15",
+     "name": "15",
+     "code": "C"
+    },
+    {
+     "id": "S16",
+     "name": "16",
+     "code": "C"
+    },
+    {
+     "id": "S17",
+     "name": "17",
+     "code": "C"
+    },
+    {
+     "id": "S18",
+     "name": "18",
+     "code": "C"
+    },
+    {
+     "id": "S19",
+     "name": "19",
+     "code": "C"
+    },
+    {
+     "id": "S20",
+     "name": "20",
+     "code": "C"
+    },
+    {
+     "id": "S21",
+     "name": "21",
+     "code": "E"
+    },
+    {
+     "id": "S22",
+     "name": "22",
+     "code": "E"
+    },
+    {
+     "id": "S23",
+     "name": "23",
+     "code": "E"
+    },
+    {
+     "id": "S24",
+     "name": "24",
+     "code": "E"
+    },
+    {
+     "id": "S25",
+     "name": "25",
      "code": "E"
     }
    ]
