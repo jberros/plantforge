@@ -12,7 +12,7 @@ export interface Reducer { seg: number; at: Vec3; dir: Vec3; len: number; s: num
 /** Small-bore vent or drain, or the tee to the standby pump */
 export interface Tap { kind: 'vent' | 'drain' | 'tee'; seg: number; at: Vec3; dir: Vec3; s: number; size: number }
 /** One continuous pipe in flow order. `name` is B for the branch to the standby pump. */
-export interface Leg { line: RLine; name: '' | 'B'; pts: Vec3[]; placed: Placed[]; reducers: Reducer[]; taps: Tap[]; unplaced: LineItem[]; length: number; fallback: boolean; ends: { from: End; to: End } }
+export interface Leg { line: RLine; name: '' | 'B'; pts: Vec3[]; placed: Placed[]; reducers: Reducer[]; taps: Tap[]; unplaced: LineItem[]; length: number; fallback: boolean; ends: { from: End; to: End }; /** hand-edit name of each item, by id */ keys: Record<string, string>; /** route set by hand */ hand: boolean }
 /** noz: equipment nozzle, bl: battery limit, tee: joins another pipe */
 type End = { k: 'noz' | 'bl' | 'tee'; nps: number; tag: string };
 export interface Run extends Leg { spare?: Leg }
@@ -28,7 +28,7 @@ export const legTag = (g: Leg) => g.name ? `${g.line.tag} (standby)` : g.line.ta
 
 /** Geometry key: changes only when something that affects routing changes */
 function key(r: ReturnType<typeof resolve>) {
-  return JSON.stringify([r.project.rack, r.equipment.map(e => [e.id, e.type, e.e, e.n, e.el, e.rot, e.dims, !!e.spared]), r.lines.map(l => [l.id, l.from, l.to, l.size, l.ends, l.body, l.insulation, l.rating, l.tag, l.items.map(i => [i.kind, i.side, i.tag])])]);
+  return JSON.stringify([r.project.rack, r.equipment.map(e => [e.id, e.type, e.e, e.n, e.el, e.rot, e.dims, !!e.spared]), r.lines.map(l => [l.id, l.from, l.to, l.size, l.ends, l.body, l.insulation, l.rating, l.tag, l.items.map(i => [i.kind, i.side, i.tag, i.id])]), Object.entries(r.project.iso ?? {}).map(([k, v]) => [k, v.pts, v.at])]);
 }
 let memo: { k: string; v: Piping } | null = null;
 export function piping(p: Project): Piping {
@@ -54,6 +54,8 @@ function build(p: Project): Piping {
   const t0 = performance.now(), r = resolve(p), rk = p.rack, runs = new Map<string, Run>();
   const spares = r.equipment.filter(e => e.spared && !isNode(e.type)).map(e => { const [dx, dy] = spareOffset(e), q = { ...e, e: e.e + dx, n: e.n + dy }; return { eq: e, e: q.e, n: q.n, boxes: localBoxes(e.type, e.dims).map(b => boxToWorld(b, q)) }; });
   const steel = r.lines.length ? rackSteel(p) : [], solids = [...r.equipment.flatMap(e => e.boxes), ...spares.flatMap(s => s.boxes), ...steel];
+  /** Routes set by hand, so that pipes routed earlier keep clear of them */
+  const held = r.lines.flatMap(l => ['', '~B'].flatMap(b => { const q = p.iso?.[l.id + b]?.pts; return q ? q.slice(1).map((v, i) => ({ line: l.id, a: q[i], b: v, r: radius(l) })) : []; }));
   const laid: Laid[] = [], teeUsed = new Map<string, Set<number>>();
   const isSuction = (l: RLine) => l.toEq.type === 'pump' || (l.fromEq.type.startsWith('vessel') || l.fromEq.type === 'column' || l.fromEq.type === 'hx') && l.stream.phase === 'L' && l.stream.p < 1;
   const order = [...r.lines].sort((a, b) => +isSuction(b) - +isSuction(a) || b.size - a.size || a.no - b.no);
@@ -84,11 +86,14 @@ function build(p: Project): Piping {
     }
     boxes.push({ min: [-1e4, -1e4, -50], max: [1e4, 1e4, floor] });
     const inRack = (a: Vec3, b: Vec3) => [a, b].every(q => q[0] >= rk.e0 - 0.1 && q[0] <= rk.e1 + 0.1 && Math.abs(q[1] - rk.n) <= rk.width / 2 + 0.05) && a[2] >= rk.el - 0.05;
+    /** Lines of large tanks run on sleepers near the ground once they leave the rack */
+    const sleepers = [l.fromEq, l.toEq].some(e => e.type === 'tank' && r.eq.get(e.id)!.dims.D >= 18);
     const weight = (a: Vec3, b: Vec3) => {
       if (a[2] !== b[2]) return 1;
       const z = a[2], ew = a[1] === b[1];
       if (suction) return z > Math.max(A.q[2], B.q[2]) + 0.05 ? 4 : z > 0.9 && z < 2.3 ? 1.6 : 1;
       if (inRack(a, b)) return z > rk.el + 0.3 && z < rk.el + 1.2 ? (ew ? 1.1 : 0.9) : ew ? 0.7 : 2.2;
+      if (sleepers && z >= 0.3) return z < 0.95 ? 0.9 : z < 2.4 ? 2.6 : 1.8;
       return z < 0.3 ? 5 : z < 0.95 ? 1.7 : z < 2.4 ? 2.6 : z > rk.el + 3 ? 3 : 1;
     };
     const conflict = (a: Vec3, b: Vec3) => {
@@ -98,6 +103,7 @@ function build(p: Project): Piping {
         for (const ax of [0, 1, 2]) if (Math.max(a[ax], b[ax]) + g <= Math.min(q.a[ax], q.b[ax]) + 1e-6 || Math.min(a[ax], b[ax]) - g >= Math.max(q.a[ax], q.b[ax]) - 1e-6) { hit = false; break; }
         if (hit && !q.joints.some(j => (j.id === A.joint?.id || j.id === B.joint?.id) && near(q, j.p, a, b, g))) c += 40;
       }
+      for (const q of held) { if (q.line === l.id) continue; const g = q.r + R + 0.05; if ([0, 1, 2].every(ax => Math.max(a[ax], b[ax]) + g > Math.min(q.a[ax], q.b[ax]) + 1e-6 && Math.min(a[ax], b[ax]) - g < Math.max(q.a[ax], q.b[ax]) - 1e-6)) c += 40; }
       return c;
     };
     const tooShort = (q: Vec3[]) => q.slice(1).filter((v, i) => i > 0 && i < q.length - 2 && dist(v, q[i]) < twoEl - 1e-3).length, hits = (q: Vec3[]) => q.slice(1).reduce((t, v, i) => t + conflict(q[i], v), 0);
@@ -112,9 +118,9 @@ function build(p: Project): Piping {
     return { pts: simplify([A.p, ...mid, B.p]), ok: !!path };
   };
   const finish = (l: RLine, name: Leg['name'], A: Term, B: Term, items: LineItem[], tee: 'from' | 'to' | null, keep: Box[] = []): Leg => {
-    const { pts, ok } = lay(l, A, B, keep), n = pts.length - 1;
+    const ed = p.iso?.[l.id + (name ? '~B' : '')], { pts, ok } = ed?.pts ? { pts: adapt(ed.pts, A.p, B.p), ok: true } : lay(l, A, B, keep), n = pts.length - 1;
     for (const [e, d] of [[A, unit(pts[0], pts[1])], [B, unit(pts[n], pts[n - 1])]] as [Term, Vec3][]) if (e.joint && !name) (teeUsed.get(e.joint.id) ?? teeUsed.set(e.joint.id, new Set()).get(e.joint.id)!).add(dirIndex(d));
-    const leg: Leg = { line: l, name, pts, ...place(l, pts, { from: A.end, to: B.end }, items, tee), length: pts.slice(1).reduce((s, q, i) => s + dist(q, pts[i]), 0), fallback: !ok, ends: { from: A.end, to: B.end } };
+    const leg: Leg = { line: l, name, pts, ...place(l, pts, { from: A.end, to: B.end }, items, tee, ed?.at), hand: !!ed?.pts, length: pts.slice(1).reduce((s, q, i) => s + dist(q, pts[i]), 0), fallback: !ok, ends: { from: A.end, to: B.end } };
     const joints = [A.joint, B.joint].filter(j => !!j) as Joint[], t = leg.taps.find(q => q.kind === 'tee'); if (t) joints.push({ id: `${l.id}~`, p: t.at });
     for (let i = 1; i < pts.length; i++) laid.push({ l, leg: l.id + name, a: pts[i - 1], b: pts[i], r: radius(l), joints });
     return leg;
@@ -152,47 +158,67 @@ const near = (q: { a: Vec3; b: Vec3 }, t: Vec3, a: Vec3, b: Vec3, g: number) => 
   return true;
 };
 
+/** Drop repeated points and points in the middle of a straight run */
+export function tidy(q: Vec3[]): Vec3[] {
+  const o: Vec3[] = []; for (const v of q) { if (o.length && dist(o.at(-1)!, v) < 1e-4) continue; while (o.length > 1) { const a = o.at(-2)!, b = o.at(-1)!, same = [0, 1, 2].filter(i => Math.abs(a[i] - b[i]) < 1e-4 && Math.abs(b[i] - v[i]) < 1e-4).length; if (same < 2) break; o.pop(); if (dist(o.at(-1)!, v) < 1e-4) break; } if (!o.length || dist(o.at(-1)!, v) >= 1e-4) o.push(v); } return o;
+}
+/** Split sloping moves into moves along the axes, the longest first */
+const square = (q: Vec3[]): Vec3[] => q.flatMap((v, i) => { if (!i) return [v]; const o: Vec3[] = [], c: Vec3 = [...q[i - 1]]; for (const ax of [0, 1, 2].filter(a => Math.abs(v[a] - c[a]) > 1e-4).sort((a, b) => Math.abs(v[b] - c[b]) - Math.abs(v[a] - c[a]))) { c[ax] = v[ax]; o.push([...c]); } return o; });
+/** A stored route pulled to its present end points, after equipment has moved or nozzles have changed */
+export function adapt(q: Vec3[], a: Vec3, b: Vec3): Vec3[] {
+  let o = q.map(v => [...v] as Vec3); const pull = (r: Vec3[], to: Vec3): Vec3[] => { if (dist(r[0], to) < 1e-4) return r; if (r.length < 3) return [to, r[r.length - 1]]; const ax = [0, 1, 2].reduce((m, i) => Math.abs(r[1][i] - r[0][i]) > Math.abs(r[1][m] - r[0][m]) ? i : m, 0), c: Vec3 = [...to]; c[ax] = r[1][ax]; return [to, c, ...r.slice(1)]; };
+  o = pull(o, a); o = pull(o.reverse(), b).reverse(); return tidy(square(o));
+}
+
 const FLANGED = new Set(['gate', 'globe', 'ball', 'butterfly', 'check', 'strainer', 'cv', 'sdv', 'fe', 'blind']);
 export const itemNps = (l: RLine, i: LineItem) => i.kind === 'cv' ? l.body[i.tag] ?? l.size : l.size;
 export const itemLen = (l: RLine, i: LineItem) => i.kind === 'fe' ? 0.08 : i.kind === 'blind' ? 0.05 : i.kind === 'butterfly' ? 0.1 : f2f(itemNps(l, i), l.rating) / 1000;
-function place(l: RLine, pts: Vec3[], ends: Leg['ends'], items: LineItem[], tee: 'from' | 'to' | null): Pick<Leg, 'placed' | 'unplaced' | 'reducers' | 'taps'> {
-  const n = pts.length - 1, el = elbow(l.size) / 1000, spool = Math.max(0.15, l.size * 0.0254), red = redLen(l.size) / 1000, tl = teeLen(l.size) / 1000;
+/** Name of an item on its leg that survives a rebuild of the valves: side, kind and number */
+export const itemKey = (items: LineItem[], i: LineItem) => `${i.side}:${i.kind}:${items.filter(q => q.side === i.side && q.kind === i.kind).findIndex(q => q.id === i.id)}`;
+function place(l: RLine, pts: Vec3[], ends: Leg['ends'], items: LineItem[], tee: 'from' | 'to' | null, at: Record<string, number> = {}): Pick<Leg, 'placed' | 'unplaced' | 'reducers' | 'taps' | 'keys'> {
+  const n = pts.length - 1, el = elbow(l.size) / 1000, spool = Math.max(0.15, l.size * 0.0254), red = redLen(l.size) / 1000, tl = teeLen(l.size) / 1000, keys: Record<string, string> = {};
   const L = pts.slice(1).map((q, i) => dist(q, pts[i])), cum = L.map((_, i) => L.slice(0, i).reduce((a, b) => a + b, 0));
   const endLen = (e: End) => e.k === 'bl' ? 0.3 : e.k === 'tee' ? tl : wnLen(e.nps) / 1000 + (e.nps < l.size ? red : 0);
-  const lo = L.map((_, i) => i ? el + 0.05 : endLen(ends.from)), hi = L.map((x, i) => i < n - 1 ? x - el - 0.05 : x - endLen(ends.to));
+  /** Straight pipe still free on each segment, measured from its start */
+  const free: [number, number][][] = L.map((x, i) => [[i ? el + 0.05 : endLen(ends.from), i < n - 1 ? x - el - 0.05 : x - endLen(ends.to)]]);
   const vert = pts.slice(1).map((q, i) => Math.abs(q[2] - pts[i][2]) > 0.01), placed: Placed[] = [], unplaced: LineItem[] = [], reducers: Reducer[] = [], taps: Tap[] = [];
   const on = (s: number, c: number) => { const d = unit(pts[s], pts[s + 1]); return { at: [pts[s][0] + d[0] * c, pts[s][1] + d[1] * c, pts[s][2] + d[2] * c] as Vec3, dir: d, s: cum[s] + c, seg: s }; };
   const pumpSuction = l.toEq.type === 'pump';
   if (ends.from.k === 'noz' && ends.from.nps < l.size) reducers.push({ ...on(0, wnLen(ends.from.nps) / 1000 + red / 2), len: red, from: ends.from.nps, to: l.size, ecc: false });
   if (ends.to.k === 'noz' && ends.to.nps < l.size) reducers.push({ ...on(n - 1, L[n - 1] - wnLen(ends.to.nps) / 1000 - red / 2), len: red, from: l.size, to: ends.to.nps, ecc: pumpSuction });
-  let lastSeg: Record<'from' | 'to', number | undefined> = { from: undefined, to: undefined };
-  const slot = (side: 'from' | 'to', full: number, flat: boolean): { s: number; c: number } | null => {
-    const back = side === 'to', segs = [...L.keys()]; if (back) segs.reverse(); const last = lastSeg[side], ordered = segs.filter(s => last === undefined || (back ? s <= last : s >= last));
-    for (const pass of [0, 1]) for (const s of ordered) {
-      if (!pass && vert[s] && flat) continue;
-      if (hi[s] - lo[s] < full) continue;
-      const c = back ? hi[s] - full / 2 : lo[s] + full / 2; if (back) hi[s] -= full + spool; else lo[s] += full + spool;
-      lastSeg[side] = s; return { s, c };
+  const take = (s: number, a: number, b: number) => { free[s] = free[s].flatMap(([x, y]) => b <= x || a >= y ? [[x, y]] : [[x, a], [b, y]].filter(q => q[1] > q[0] + 1e-6 || a <= x && b >= y)) as [number, number][]; };
+  /** Items keep their order along the pipe: `lim` is where the last one ended, `stop` where the next hand-placed one begins */
+  const lim = { from: -Infinity, to: Infinity }, half = new Map<string, number>();
+  const slot = (side: 'from' | 'to', full: number, flat: boolean, stop: number): { s: number; c: number } | null => {
+    const back = side === 'to', segs = [...L.keys()]; if (back) segs.reverse();
+    for (const lm of Number.isFinite(stop) ? [stop, back ? -Infinity : Infinity] : [stop]) for (const pass of [0, 1]) for (const s of segs) {
+      if (!pass && vert[s] && flat) continue; const w = free[s].map(([a, b]) => (back ? [Math.max(a, lm - cum[s]), Math.min(b, lim.to - cum[s])] : [Math.max(a, lim.from - cum[s]), Math.min(b, lm - cum[s])]) as [number, number]); if (back) w.reverse();
+      for (const [a, b] of w) { if (b - a < full) continue; const c = back ? b - full / 2 : a + full / 2; if (back) { take(s, b - full - spool, b + 1e-9); lim.to = cum[s] + b - full; } else { take(s, a - 1e-9, a + full + spool); lim.from = cum[s] + a + full; } return { s, c }; }
     }
     return null;
   };
-  const put = (i: LineItem) => {
-    const nps = itemNps(l, i), len = itemLen(l, i), rl = nps < l.size ? red : 0, q = slot(i.side, len + 2 * wnLen(nps) / 1000 + 2 * rl, i.kind === 'cv'); if (!q) { unplaced.push(i); return; }
-    const p = on(q.s, q.c); placed.push({ item: i, ...p, len, nps });
-    if (rl) { const o = len / 2 + wnLen(nps) / 1000 + rl / 2; reducers.push({ ...on(q.s, q.c - o), len: rl, from: l.size, to: nps, ecc: false }, { ...on(q.s, q.c + o), len: rl, from: nps, to: l.size, ecc: false }); }
-  };
-  const addTee = (side: 'from' | 'to') => { const q = slot(side, 2 * tl + 0.02, false); if (q) taps.push({ kind: 'tee', ...on(q.s, q.c), size: l.size, dir: [0, 0, 1] }); };
+  /** Place set by hand; null when it does not fit there */
+  const fixed = (key: string, full: number): { s: number; c: number } | null => { const v = at[key]; let s = cum.findLastIndex(c => c <= v + 1e-6); if (s < 0) s = 0; const c = v - cum[s]; if (!free[s].some(([a, b]) => c - full / 2 >= a - 1e-3 && c + full / 2 <= b + 1e-3)) return null; take(s, c - full / 2 - spool, c + full / 2 + spool); half.set(key, full / 2); return { s, c }; };
+  const size = (i: LineItem) => { const nps = itemNps(l, i), rl = nps < l.size ? red : 0; return { nps, len: itemLen(l, i), rl, full: itemLen(l, i) + 2 * wnLen(nps) / 1000 + 2 * rl }; }, teeFull = 2 * tl + 0.02;
   const F = items.filter(i => i.side === 'from'), T = items.filter(i => i.side === 'to').reverse(), own = tee ? new Set(pumpItems({ ...l, items }, tee).map(i => i.id)) : null, k = own ? F.reduce((m, i, j) => own.has(i.id) ? j + 1 : m, 0) : 0;
-  F.forEach((i, j) => { if (tee === 'from' && j === k) addTee('from'); put(i); }); if (tee === 'from' && k >= F.length) addTee('from');
-  T.forEach(put); if (tee === 'to') addTee('to');
+  type Job = { side: 'from' | 'to'; key: string; item?: LineItem; got?: { s: number; c: number } | null }; const job = (side: 'from' | 'to', item?: LineItem): Job => ({ side, item, key: item ? itemKey(items, item) : 'tee' });
+  const jobs: Job[] = [...F.map(i => job('from', i)), ...T.map(i => job('to', i))]; if (tee === 'from') jobs.splice(k, 0, job('from')); if (tee === 'to') jobs.push(job('to'));
+  for (const j of jobs) if (j.key in at) j.got = fixed(j.key, j.item ? size(j.item).full : teeFull);
+  jobs.forEach((j, n0) => {
+    const sz = j.item && size(j.item), full = sz ? sz.full : teeFull, back = j.side === 'to'; if (j.item) keys[j.item.id] = j.key;
+    if (j.got) { const h = half.get(j.key)!, v = cum[j.got.s] + j.got.c; if (back) lim.to = Math.min(lim.to, v - h); else lim.from = Math.max(lim.from, v + h); }
+    else if (j.got === undefined) { const nx = jobs.slice(n0 + 1).find(q => q.side === j.side && q.got), stop = nx?.got ? cum[nx.got.s] + nx.got.c + (back ? 1 : -1) * half.get(nx.key)! : back ? -Infinity : Infinity; j.got = slot(j.side, full, j.item?.kind === 'cv', stop); }
+    if (!j.got) { if (j.item) unplaced.push(j.item); return; } const p = on(j.got.s, j.got.c); if (!j.item) { taps.push({ kind: 'tee', ...p, size: l.size, dir: [0, 0, 1] }); return; }
+    const { nps, len, rl } = sz!; placed.push({ item: j.item, ...p, len, nps }); if (rl) { const o = len / 2 + wnLen(nps) / 1000 + rl / 2; reducers.push({ ...on(j.got.s, j.got.c - o), len: rl, from: l.size, to: nps, ecc: false }, { ...on(j.got.s, j.got.c + o), len: rl, from: nps, to: l.size, ecc: false }); }
+  });
   // Vents at high points and drains at low points, on the longest level pipe there
   for (let i = 0; i <= n;) {
     let j = i; while (j < n && Math.abs(pts[j + 1][2] - pts[i][2]) < 1e-3) j++;
-    if (i > 0 && j < n) { const a = pts[i - 1][2] - pts[i][2], b = pts[j + 1][2] - pts[j][2], kind = a < 0 && b < 0 ? 'vent' as const : a > 0 && b > 0 ? 'drain' as const : null; if (kind && j > i) { const s = [...Array(j - i).keys()].map(x => x + i).sort((x, y) => (hi[y] - lo[y]) - (hi[x] - lo[x]))[0], c = hi[s] > lo[s] ? (lo[s] + hi[s]) / 2 : L[s] / 2; taps.push({ kind, ...on(s, c), size: Math.min(SMALL, l.size), dir: [0, 0, kind === 'vent' ? 1 : -1] }); } }
+    if (i > 0 && j < n) { const a = pts[i - 1][2] - pts[i][2], b = pts[j + 1][2] - pts[j][2], kind = a < 0 && b < 0 ? 'vent' as const : a > 0 && b > 0 ? 'drain' as const : null; if (kind && j > i) { const wide = (x: number) => [...free[x]].sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0] ?? [0, 0], s = [...Array(j - i).keys()].map(x => x + i).sort((x, y) => (wide(y)[1] - wide(y)[0]) - (wide(x)[1] - wide(x)[0]))[0], w = wide(s), c = w[1] > w[0] ? (w[0] + w[1]) / 2 : L[s] / 2; taps.push({ kind, ...on(s, c), size: Math.min(SMALL, l.size), dir: [0, 0, kind === 'vent' ? 1 : -1] }); } }
     i = j + 1;
   }
   placed.sort((a, b) => a.s - b.s); reducers.sort((a, b) => a.s - b.s); taps.sort((a, b) => a.s - b.s);
-  return { placed, unplaced, reducers, taps };
+  return { placed, unplaced, reducers, taps, keys };
 }
 
 function clashCheck(eqs: REq[], spares: Piping['spares'], laid: Laid[], steel: Box[]): Clash[] {
@@ -238,9 +264,17 @@ export function lineBom(g: Leg, taps = 0): MtoRow[] {
 export const lineTaps = (p: Project, id: string) => new Set(p.instruments.filter(i => i.on.kind === 'line' && i.on.id === id && i.loc !== 'dcs' && i.loc !== 'sis' && !/^(F|PSV|TSV)/.test(i.fn)).map(i => i.loop)).size;
 /** Rough flange mass, kg; for weight estimates only */
 const flangeMass = (n: number, r: number) => 1.1 * (od(n) / 25.4) ** 1.55 * (r <= 150 ? 1 : r <= 300 ? 1.7 : r <= 600 ? 2.6 : 3.6);
+export const legKey = (g: Leg) => g.line.id + (g.name ? '~B' : '');
+export interface BomRow extends MtoRow { key: string; /** quantity from the model; null when the row was added by hand */ auto: number | null; hand: boolean; why?: string; id?: string }
+/** Bill of material of one isometric with the hand changes applied. Rows set to zero stay in the list. */
+export function legBom(p: Project, g: Leg): BomRow[] {
+  const ed = p.iso?.[legKey(g)], rows: BomRow[] = lineBom(g, g.name ? 0 : lineTaps(p, g.line.id)).map(b => { const key = `${b.item}|${b.desc}|${b.size}`, e = ed?.bom?.find(q => q.k === key); return { ...b, key, auto: b.qty, hand: !!e, why: e?.why, ...(e && { qty: e.qty, mass: b.qty ? b.mass * e.qty / b.qty : 0 }) }; });
+  for (const x of ed?.extra ?? []) rows.push({ item: x.item, desc: x.desc, size: x.size, cls: g.line.clsCode, qty: x.qty, unit: x.unit, mass: (x.mass ?? 0) * x.qty, key: `+${x.id}`, auto: null, hand: true, why: x.why, id: x.id });
+  return rows;
+}
 export function mto(p: Project): MtoRow[] {
   const m = new Map<string, MtoRow>(), r = resolve(p), put = (b: MtoRow) => { const k = [b.item, b.desc, b.size, b.cls].join('|'), o = m.get(k); if (o) { o.qty = Math.round((o.qty + b.qty) * 10) / 10; o.mass += b.mass; } else m.set(k, { ...b }); };
-  for (const run of piping(p).runs.values()) for (const g of legs(run)) lineBom(g, g.name ? 0 : lineTaps(p, run.line.id)).forEach(put);
+  for (const run of piping(p).runs.values()) for (const g of legs(run)) legBom(p, g).filter(b => b.qty > 0).forEach(({ item, desc, size, cls, qty, unit: un, mass }) => put({ item, desc, size, cls, qty, unit: un, mass }));
   for (const t of r.equipment.filter(e => e.type === 'tee')) { const ls = r.lines.filter(q => q.to.eq === t.id || q.from.eq === t.id).sort((a, b) => b.size - a.size); if (!ls.length) continue; const run = ls[0], br = ls.at(-1)!.size, f = branchFitting(run.size, br); put({ item: f, desc: `${pipeClass(run.clsCode)!.fittings.split(',')[0]}, Sch ${run.sch}`, size: f === 'Tee, equal' ? `NPS ${npsLabel(run.size)}` : `NPS ${npsLabel(run.size)} x ${npsLabel(br)}`, cls: run.clsCode, qty: 1, unit: 'ea', mass: 3 * teeLen(run.size) / 1000 * run.mass }); }
   const ord = ['Pipe', 'Elbow 90 LR', 'Tee, equal', 'Tee, reducing', 'Weldolet', 'Sockolet', 'Reducer, concentric', 'Reducer, eccentric', 'Flange WN', 'Gasket', 'Stud bolt set'], at = (s: string) => { const i = ord.indexOf(s); return i < 0 ? 99 : i; };
   return [...m.values()].sort((a, b) => at(a.item) - at(b.item) || a.item.localeCompare(b.item) || parseFloat(a.size.slice(4)) - parseFloat(b.size.slice(4)));

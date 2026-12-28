@@ -5,7 +5,7 @@ export type EqType =
   | 'compressor' | 'hx' | 'aircooler' | 'heater' | 'reactor' | 'filter';
 
 export type Phase = 'L' | 'V' | 'M';
-export type ProjectPhase = 'Concept' | 'FEED' | 'EPC' | 'EPCm';
+export type ProjectPhase = 'Concept' | 'APS' | 'APD' | 'FEED' | 'EPC' | 'EPCm';
 export type Industry = 'Oil & Gas' | 'Petrochemicals' | 'Chemicals';
 export type Vec3 = [number, number, number];
 
@@ -111,6 +111,25 @@ export interface FireConfig {
   buildings?: FireBuilding[];
 }
 
+/** Tank farm choices. Tanks not listed in a bund get their own. */
+export interface BundConfig { id: string; name: string; tanks: string[]; /** wall height, m */ wall?: number; /** west, south, east, north inside the wall, m */ rect?: [number, number, number, number] }
+export interface FarmConfig { bunds?: BundConfig[]; /** west, south, east, north, m */ property?: [number, number, number, number] }
+/** Changed design rules, kept apart from the app and the project so they can stay private */
+export interface RuleSet { name: string; values: Record<string, number> }
+
+/** Hand changes to one isometric. The key is the line id, with ~B for the branch to the standby pump. */
+export interface BomEdit { /** item|description|size */ k: string; qty: number; why?: string }
+export interface BomExtra { id: string; item: string; desc: string; size: string; qty: number; unit: string; /** kg each */ mass?: number; why?: string }
+export interface IsoEdit { /** corner points with both ends, m */ pts?: Vec3[]; /** centre of an item, m along the pipe, by side:kind:number or tee */ at?: Record<string, number>; bom?: BomEdit[]; extra?: BomExtra[]; notes?: string }
+
+/** Design reviews with the client, and the approval at the end of a phase */
+export type CommentStatus = 'Open' | 'Answered' | 'Closed';
+export interface ReviewComment { id: string; no: number; /** document key, or empty for a general point */ doc: string; text: string; by: string; owner?: string; due?: string; reply?: string; status: CommentStatus }
+export type Decision = 'Approved' | 'Approved with comments' | 'Not approved';
+/** What the design looked like when it was issued for a review */
+export interface Snapshot { on: string; equipment: Record<string, string>; lines: Record<string, string>; material: Record<string, number>; docs: Record<string, string> }
+export interface Review { id: string; phase: ProjectPhase; kind: 'progress' | 'final'; date: string; title: string; people: string; comments: ReviewComment[]; snap?: Snapshot; decision?: Decision; decidedBy?: string; decidedOn?: string }
+
 /** Zone distances in metres. Lists run low, moderate, high. */
 export interface HacRadii { vessel: number; pump: [number, number, number]; grade: [number, number, number]; light: [number, number, number]; lightUp: [number, number, number]; vent1: number; vent2: number; shell: number; joint: number; jointLight: number }
 export interface HacConfig { radii?: Partial<HacRadii>; /** Release size per pump or compressor, 0 low to 2 high */ mag?: Record<string, 0 | 1 | 2> }
@@ -138,6 +157,11 @@ export interface Project {
   relief?: Record<string, ReliefInput>;
   fire?: FireConfig;
   hac?: HacConfig;
+  farm?: FarmConfig;
+  rules?: RuleSet;
+  iso?: Record<string, IsoEdit>;
+  reviews?: Review[];
+  /** Documents added to or left out of a phase */ scope?: Partial<Record<ProjectPhase, { add: string[]; drop: string[] }>>;
   /** True once valves or instruments have been edited by hand; rules then stop rewriting them */ rulesLocked?: boolean;
   updated: string;
 }

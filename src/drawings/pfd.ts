@@ -1,6 +1,6 @@
 import type { Project, Vec3 } from '../core/types';
 import { isNode } from '../core/types';
-import { CATALOG, port, type Box } from '../core/catalog';
+import { CATALOG, portAt, type Box } from '../core/catalog';
 import { resolve, rhoOf } from '../core/resolve';
 import { fluid } from '../core/data';
 import { sig } from '../core/calc';
@@ -14,7 +14,7 @@ export type Path2 = [number, number][];
 
 /** Orthogonal line paths on the PFD, in sheet mm. */
 export function pfdRoutes(p: Project): Map<string, Path2> {
-  const eq = new Map(p.equipment.map(e => [e.id, e])), M = 5;
+  const eq = new Map(p.equipment.map(e => [e.id, e])), rq = resolve(p).eq, M = 5;
   const boxes: Box[] = p.equipment.filter(e => e.type !== 'tee').map(e => { const c = CATALOG[e.type]; return { min: [e.x - c.w / 2 - M, e.y - c.h / 2 - M, -1], max: [e.x + c.w / 2 + M, e.y + c.h / 2 + M, 1] }; });
   const xs = p.equipment.flatMap(e => { const c = CATALOG[e.type]; return [e.x - c.w / 2 - 12, e.x + c.w / 2 + 12]; });
   const ys = p.equipment.flatMap(e => { const c = CATALOG[e.type]; return [e.y - c.h / 2 - 12, e.y + c.h / 2 + 12]; });
@@ -31,7 +31,7 @@ export function pfdRoutes(p: Project): Map<string, Path2> {
   const ordered = [...p.lines].sort((a, b) => +fluid(a.fluid).utility - +fluid(b.fluid).utility || a.no - b.no);
   for (const l of ordered) {
     const a = eq.get(l.from.eq), b = eq.get(l.to.eq); if (!a || !b) continue;
-    const pa = port(a.type, l.from.port), pb = port(b.type, l.to.port), da = D2[pa.dir], db = D2[pb.dir];
+    const pa = portAt(rq.get(a.id)!, l.from.port), pb = portAt(rq.get(b.id)!, l.to.port), da = D2[pa.dir], db = D2[pb.dir];
     const s = (t: string) => t === 'tee' ? 3 : M;
     const A: Vec3 = [a.x + pa.x, a.y + pa.y, 0], B: Vec3 = [b.x + pb.x, b.y + pb.y, 0];
     const A1: Vec3 = [A[0] + da[0] * s(a.type), A[1] + da[1] * s(a.type), 0], B1: Vec3 = [B[0] + db[0] * s(b.type), B[1] + db[1] * s(b.type), 0];
@@ -64,7 +64,7 @@ export function pfd(p: Project, routes = pfdRoutes(p)): Sheet {
   }
   for (const e of p.equipment) {
     const q = pen.at(e.x, e.y), c = CATALOG[e.type];
-    drawEquipment(q, e.type, e.tag);
+    drawEquipment(q, e.type, e.tag, r.eq.get(e.id)!.dims.roof);
     if (e.type === 'bl_in' || e.type === 'bl_out') q.text(0, 10.5, e.service, 2.2, 'c', { bg: true });
     else if (e.type === 'column') q.text(-c.w / 2 - 3, -c.h / 2 + 10, e.tag, 3.4, 'r', { b: true, bg: true });
     else if (e.type === 'vessel_v') q.text(c.w / 2 + 2, 12, e.tag, 3.4, 'l', { b: true, bg: true });

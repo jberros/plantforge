@@ -1,13 +1,15 @@
 /** Hazardous area classification: sources of release, zone volumes, gas group, temperature class and what they mean for equipment.
  *  Distances are typical industry values and can all be changed. The area classification team confirms them. */
-import type { HacConfig, HacRadii, Project, Vec3 } from './types';
+import type { HacRadii, Project, Vec3 } from './types';
 import { resolve, type REq, type RLine } from './resolve';
-import { fire, bundRect, streamHazard, type Rect } from './fire';
+import { fire, streamHazard, type Rect } from './fire';
+import { bundOf, roofOf } from './tankfarm';
+import { rule } from './ruleset';
 import { legs, piping, spareOffset } from './piping';
 import { sig as f } from './calc';
 
 export const RADII: HacRadii = { vessel: 3, pump: [3, 7.5, 15], grade: [3, 15, 30], light: [3, 4.5, 4.5], lightUp: [3, 7.5, 7.5], vent1: 1.5, vent2: 3, shell: 3, joint: 1, jointLight: 3 };
-export const GRADE_H = 0.6, HIGH = 7.5, BUND_H = 0.8, MAG = ['Low', 'Moderate', 'High'] as const;
+export const GRADE_H = 0.6, HIGH = 7.5, MAG = ['Low', 'Moderate', 'High'] as const;
 export type Zone = 0 | 1 | 2;
 /** A zone in space. `base` is a rectangle or a circle in plan; the zone reaches `r` around it. */
 export interface Volume { zone: Zone; src: number; base: { rect: Rect } | { c: [number, number]; R: number }; z0: number; z1: number; r: number; /** reach above z1 */ up: number; /** goes down to grade */ down: boolean; /** thin layer at grade */ flat?: boolean }
@@ -56,12 +58,13 @@ export const union = (vs: Volume[]) => (e: number, n: number, z?: number) => { l
 // ---------------------------------------------------------------- Classification
 const memo = new WeakMap<Project, Hac>();
 export function hac(p: Project): Hac { const h = memo.get(p); if (h) return h; const v = build(p); memo.set(p, v); return v; }
-export const radii = (c?: HacConfig): HacRadii => ({ ...RADII, ...c?.radii });
+/** Typical values, then the company rules, then what was typed for this project */
+export const radii = (p: Pick<Project, 'hac' | 'rules'>): HacRadii => { const o = Object.fromEntries(Object.entries(RADII).map(([k, v]) => [k, Array.isArray(v) ? v.map((_, i) => rule(p, `hac.${k}.${i}`)) : rule(p, `hac.${k}`)])) as unknown as HacRadii; return { ...o, ...p.hac?.radii }; };
 /** Size, pressure and flow classes as used for process equipment: 100 and 500 psi, 100 and 500 US gpm */
 export const magnitude = (e: REq): 0 | 1 | 2 => { const c = (x: number, a: number, b: number) => x > b ? 2 : x >= a ? 1 : 0, psi = e.opP * 14.504, gpm = e.type === 'compressor' ? 0 : (e.dims.q ?? 0) / 0.2271; return Math.max(c(psi, 100, 500), c(gpm, 100, 500)) as 0 | 1 | 2; };
 
 function build(p: Project): Hac {
-  const res = resolve(p), x = fire(p), R = radii(p.hac), sources: Source[] = [], volumes: Volume[] = [], subs = new Map<string, Substance>(), hot = x.hazards.filter(h => h.hazard === 'flammable');
+  const res = resolve(p), x = fire(p), R = radii(p), sources: Source[] = [], volumes: Volume[] = [], subs = new Map<string, Substance>(), hot = x.hazards.filter(h => h.hazard === 'flammable');
   const flam = (l: RLine) => streamHazard(l).h === 'flammable', linesOf = (e: REq) => res.lines.filter(l => (l.from.eq === e.id || l.to.eq === e.id) && flam(l));
   const note = (ls: RLine[]) => { for (const l of ls) { const t = Object.values(l.stream.comp).reduce((a, b) => a + b, 0); for (const [n, v] of Object.entries(l.stream.comp)) if (t && v / t > 0.01 && streamHazard({ fluid: l.fluid, stream: { ...l.stream, comp: { [n]: 1 } } }).h !== 'none') subs.set(n, substance(n)); } };
   const src = (o: Omit<Source, 'no'>, ...vs: Omit<Volume, 'src'>[]) => { const no = sources.length + 1; sources.push({ no, ...o }); for (const v of vs) volumes.push({ ...v, src: no }); };
@@ -70,10 +73,12 @@ function build(p: Project): Hac {
     const e = h.eq, ls = linesOf(e); note(ls); const liq = h.liquid, light = !liq && mw(ls) / 28.96 < 0.8, state = liq ? ls.some(l => l.stream.phase === 'V') ? 'Gas and liquid' as const : 'Liquid' as const : 'Gas' as const, m = p.hac?.mag?.[e.id] ?? magnitude(e), fluid = [...new Set(ls.flatMap(l => Object.entries(l.stream.comp).sort((a, b) => b[1] - a[1]).slice(0, 1).map(c => c[0])))].slice(0, 2).join(', ') || 'Process fluid', top = h.top, base = { rect: h.rect }, at: Vec3 = [e.e, e.n, e.el];
     const common = { tag: e.fullTag, at, fluid, t: e.opT, p: e.opP, state, density: light ? 'Lighter' as const : 'Heavier' as const, eq: e.id, count: 1 };
     if (e.type === 'tank') {
-      const vz = e.el + e.dims.H + e.dims.D * 0.08 + 0.4, c: [number, number] = [e.e, e.n], D = e.dims.D / 2;
-      src({ ...common, what: 'Vapour space above the liquid', grade: 'Continuous', mag: null, zones: 'Zone 0 inside', basis: 'Fixed roof tank' }, { zone: 0, base: { c, R: D }, z0: e.el, z1: e.el + e.dims.H, r: 0, up: 0, down: false });
-      src({ ...common, what: 'Vents on the roof', at: [e.e, e.n, vz], grade: 'Primary', mag: null, zones: `Zone 1, ${f(R.vent1)} m; Zone 2, ${f(R.vent2)} m`, basis: 'Fixed roof tank vent' }, { zone: 1, base: { c, R: 0 }, z0: vz, z1: vz, r: R.vent1, up: R.vent1, down: false }, { zone: 2, base: { c, R: 0 }, z0: vz, z1: vz, r: R.vent2, up: R.vent2, down: false });
-      src({ ...common, what: 'Shell fittings, roof and spill in the bund', grade: 'Secondary', mag: null, zones: `Zone 2, ${f(R.shell)} m from shell and roof, and the bund to the top of its wall`, basis: 'Fixed roof tank in a bund' }, { zone: 2, base: { c, R: D }, z0: e.el, z1: e.el + e.dims.H, r: R.shell, up: R.shell, down: true }, { zone: 2, base: { rect: bundRect(e) }, z0: 0, z1: BUND_H, r: 0, up: 0, down: false, flat: true });
+      const { H, rh } = e.dims, vz = e.el + H + rh + 0.4, c: [number, number] = [e.e, e.n], D = e.dims.D / 2, kind = roofOf(e), b = bundOf(p, e.id)!, first = b.tanks.find(t => hot.some(q => q.eq.id === t.id))?.id === e.id, name = ['Fixed roof tank', 'Internal floating roof tank', 'External floating roof tank'][kind];
+      if (kind < 2) src({ ...common, what: kind ? 'Space between the floating deck and the fixed roof' : 'Vapour space above the liquid', grade: 'Continuous', mag: null, zones: 'Zone 0 inside', basis: name }, { zone: 0, base: { c, R: D }, z0: e.el, z1: e.el + H, r: 0, up: 0, down: false });
+      else src({ ...common, what: 'Rim seal, above the floating roof inside the shell', at: [e.e + D, e.n, e.el + H], grade: 'Primary', mag: null, zones: 'Zone 1 inside the shell above the roof', basis: name }, { zone: 1, base: { c, R: D }, z0: e.el, z1: e.el + H, r: 0, up: 0, down: false });
+      if (kind === 1) src({ ...common, what: 'Open circulation vents round the top of the shell', at: [e.e + D, e.n, e.el + H], grade: 'Primary', mag: null, zones: `Zone 1, ${f(R.vent1)} m; Zone 2, ${f(R.vent2)} m`, basis: name }, { zone: 1, base: { c, R: D }, z0: e.el + H - 0.5, z1: e.el + H, r: R.vent1, up: R.vent1, down: false }, { zone: 2, base: { c, R: D }, z0: e.el + H - 0.5, z1: e.el + H, r: R.vent2, up: R.vent2, down: false });
+      if (kind < 2) src({ ...common, what: kind ? 'Centre vent on the fixed roof' : 'Vents on the roof', at: [e.e, e.n, vz], grade: 'Primary', mag: null, zones: `Zone 1, ${f(R.vent1)} m; Zone 2, ${f(R.vent2)} m`, basis: `${name} vent` }, { zone: 1, base: { c, R: 0 }, z0: vz, z1: vz, r: R.vent1, up: R.vent1, down: false }, { zone: 2, base: { c, R: 0 }, z0: vz, z1: vz, r: R.vent2, up: R.vent2, down: false });
+      src({ ...common, what: 'Shell fittings, roof and spill in the bund', grade: 'Secondary', mag: null, zones: `Zone 2, ${f(R.shell)} m from shell and roof, and the bund to the top of its wall`, basis: `${name} in a bund` }, { zone: 2, base: { c, R: D }, z0: e.el, z1: e.el + H, r: R.shell, up: R.shell, down: true }, ...(first ? [{ zone: 2 as const, base: { rect: b.rect }, z0: 0, z1: b.wall, r: 0, up: 0, down: false, flat: true }] : []));
     } else if (e.type === 'pump' || e.type === 'compressor') {
       const what = `${e.type === 'pump' ? 'Shaft seals' : 'Seals and valves'}, flanges, vents and drains`;
       if (light) src({ ...common, what, grade: 'Secondary', mag: m, zones: `Zone 2, ${f(R.light[m])} m around, ${f(R.lightUp[m])} m above`, basis: 'Outdoor source, lighter than air' }, { zone: 2, base, z0: e.el, z1: top, r: R.light[m], up: R.lightUp[m], down: true });
@@ -91,10 +96,10 @@ function build(p: Project): Hac {
   // Electrical equipment
   const put = (tag: string, what: string, count: number, e: number, n: number, z: number) => { const q = zoneAt(out, e, n, z); out.items.push({ tag, what, count, zone: q.zone, where: q.by.length ? `${sources[q.by[0].src - 1].tag}` : 'Outside all zones' }); };
   for (const e of res.equipment) {
-    if (e.motor && (e.type === 'pump' || e.type === 'compressor' || e.type === 'reactor')) { put(e.spared ? `${e.tag}A` : e.tag, `Motor, ${f(e.motor)} kW`, 1, e.e, e.n, e.el + (e.type === 'reactor' ? (e.dims.h0 ?? 0) + e.dims.L : 0.85)); if (e.spared) { const [dx, dy] = spareOffset(e); put(`${e.tag}B`, `Motor, ${f(e.motor)} kW`, 1, e.e + dx, e.n + dy, e.el + 0.85); } }
+    if (e.type === 'tank' && e.dims.mixers) put(e.tag, `Mixer motors, ${f(e.motor)} kW`, e.dims.mixers, e.e + e.dims.D / 2 + 1.5, e.n, 1); if (e.motor && (e.type === 'pump' || e.type === 'compressor' || e.type === 'reactor')) { put(e.spared ? `${e.tag}A` : e.tag, `Motor, ${f(e.motor)} kW`, 1, e.e, e.n, e.el + (e.type === 'reactor' ? (e.dims.h0 ?? 0) + e.dims.L : 0.85)); if (e.spared) { const [dx, dy] = spareOffset(e); put(`${e.tag}B`, `Motor, ${f(e.motor)} kW`, 1, e.e + dx, e.n + dy, e.el + 0.85); } }
     if (e.type === 'aircooler' && e.motor) put(e.tag, `Fan motors, ${f(e.motor)} kW`, 2, e.e, e.n, e.el + (e.dims.h0 ?? 3) - 0.35);
     const ins = p.instruments.filter(i => i.on.kind === 'eq' && i.on.id === e.id && i.loc === 'field').length; if (ins) { const b = x.hazards.find(h => h.eq.id === e.id)?.rect; put(e.tag, 'Field instruments', ins, b ? b.x1 + 0.3 : e.e, e.n, e.el + 1.2); }
-    if (e.type === 'tank' && hot.some(h => h.eq.id === e.id)) out.items.push({ tag: e.tag, what: 'Level probe in the vapour space', count: 1, zone: 0, where: e.tag }, { tag: e.tag, what: 'Instruments at the roof vents', count: 1, zone: 1, where: e.tag });
+    if (e.type === 'tank' && hot.some(h => h.eq.id === e.id)) out.items.push({ tag: e.tag, what: roofOf(e) ? 'Level probe in the guide pole' : 'Level probe in the vapour space', count: 1, zone: 0, where: e.tag }, { tag: e.tag, what: roofOf(e) === 2 ? 'Instruments on the gauger platform and roof' : 'Instruments at the roof vents', count: 1, zone: 1, where: e.tag });
   }
   for (const run of piping(p).runs.values()) for (const g of legs(run)) for (const i of g.placed) if (i.item.kind === 'cv' || i.item.kind === 'sdv') put(i.item.tag, i.item.kind === 'cv' ? 'Positioner' : 'Solenoid and limit switches', 1, ...i.at);
   for (const [k, w, z] of [['flame', 'Flame detectors', 4], ['gas', 'Gas detectors', 0.5], ['mcp', 'Manual call points', 1.2], ['siren', 'Sirens and beacons', 3.2]] as const) { const m = new Map<Zone | null, number>(); for (const i of x.items.filter(q => q.kind === k)) { const zn = zoneAt(out, i.e, i.n, z).zone; m.set(zn, (m.get(zn) ?? 0) + 1); } for (const [zn, c] of m) out.items.push({ tag: '-', what: w, count: c, zone: zn, where: zn === null ? 'Outside all zones' : 'Several' }); }

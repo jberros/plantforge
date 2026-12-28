@@ -1,4 +1,5 @@
 /** Relief cases for every protected item: which cases apply, the load and area of each, and the governing one. */
+import { roofOf } from './tankfarm';
 import type { Instrument, Project, ReliefInput } from './types';
 import { resolve, designP, rhoOf, type CalcRow, type CalcSheet, type REq, type RLine, type Resolved } from './resolve';
 import { isVessel } from './catalog';
@@ -139,7 +140,7 @@ function build(p: Project): Relief {
 
   for (const i of byKey.values()) {
     const key = deviceKey(i), inp: ReliefInput = p.relief?.[key] ?? {}, line = i.on.kind === 'line' ? r.line.get(i.on.id) : undefined, e = i.on.kind === 'eq' ? r.eq.get(i.on.id) : line && [line.fromEq, line.toEq].map(q => r.eq.get(q.id)!).find(q => q.type === 'hx');
-    if (!e) continue;
+    if (!e || (i.fn === 'PVRV' || i.fn === 'ERV') && roofOf(e)) continue;
     let set = e.dp; if (line && e.sides) set = e.sides.find(s => s.lines.some(q => q.id === line.id))?.dp ?? e.dp;
     const isVent = i.fn === 'PVRV' || i.fn === 'ERV'; if (isVent) set = 0.02;
     const cases = line ? [] : isVent ? tankCases(r, e, i.fn) : e.type === 'compressor' ? compressorCases(r, e, set, sized, na) : isVessel(e.type) ? vesselCases(r, e, set, sized, na, psvOf) : [];
@@ -152,7 +153,7 @@ function build(p: Project): Relief {
       orifice: isVent || !gov ? '-' : tiny ? 'Below D' : o![0], size: isVent || !gov ? '-' : tiny ? '3/4 x 1' : SIZES[o![0]], type: isVent ? (i.fn === 'PVRV' ? 'Pressure / vacuum vent' : 'Emergency vent') : tiny ? 'Thermal relief' : pct > 10 ? 'Balanced bellows or pilot' : 'Conventional spring' });
   }
   // Protected items without a valve
-  for (const e of r.equipment) { if (isVessel(e.type) && !psvOf(e.id)) missing.push({ subject: e.tag, text: 'Pressure vessel has no relief valve' }); if (e.type === 'compressor' && !psvOf(e.id)) missing.push({ subject: e.tag, text: 'Compressor discharge has no relief valve' }); if (e.type === 'tank') for (const q of ['PVRV', 'ERV']) if (!byKey.has(`eq:${e.id}:${q}`)) missing.push({ subject: e.tag, text: q === 'ERV' ? 'Tank has no emergency vent' : 'Tank has no pressure / vacuum vent' }); }
+  for (const e of r.equipment) { if (isVessel(e.type) && !psvOf(e.id)) missing.push({ subject: e.tag, text: 'Pressure vessel has no relief valve' }); if (e.type === 'compressor' && !psvOf(e.id)) missing.push({ subject: e.tag, text: 'Compressor discharge has no relief valve' }); if (e.type === 'tank' && !roofOf(e)) for (const q of ['PVRV', 'ERV']) if (!byKey.has(`eq:${e.id}:${q}`)) missing.push({ subject: e.tag, text: q === 'ERV' ? 'Tank has no emergency vent' : 'Tank has no pressure / vacuum vent' }); }
   // Gas that a failed level valve would send past the battery limit
   for (const l of r.lines.filter(q => q.toEq.type === 'bl_out')) { const g = blowby(r, l, 0); if (g) toOthers.push({ valve: g.tag, from: g.vessel.tag, to: l.toEq.service, W: g.W, p: g.p }); }
   const calcs: CalcSheet[] = devs.flatMap(d => d.cases.filter(c => c.status === 'sized').map((c, k) => ({ id: `${d.tag}-${k + 1}`, subject: r.eq.get(d.eqId)!.tag, title: `${d.tag}, ${c.name.charAt(0).toLowerCase()}${c.name.slice(1)}`, ref: d.isVent ? 'API 2000' : p.basis.codes.relief, rows: c.rows, result: d.isVent ? `${f(c.vent!)} Nm3/h of air${c === d.gov ? ', governs' : ''}` : `${f(c.W)} kg/h, ${f(c.area)} mm2${c === d.gov ? `. Governs: ${d.count > 1 ? `${d.count} valves, ` : ''}orifice ${d.orifice}, NPS ${d.size}` : ''}`, warn: c.note })));

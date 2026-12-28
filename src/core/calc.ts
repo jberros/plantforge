@@ -75,6 +75,14 @@ export const soudersBrown = (K: number, rhoL: number, rhoV: number) => K * Math.
 /** API 650 one-foot method, shell course at bottom. D, H m; G specific gravity; Sd MPa. mm */
 export const tankShell = (D: number, H: number, SG: number, Sd: number, ca: number) => 4.9 * D * (H - 0.3) * SG / Sd + ca;
 
+export interface Course { no: number; h: number; z: number; design: number; test: number; min: number; t: number; mass: number }
+/** API 650 shell courses by the one-foot method. `design` and `test` are the needed thicknesses at 0.3 m above each course's lower edge. */
+export function shellCourses(D: number, H: number, SG: number, Sd: number, ca: number, width: number): Course[] {
+  const o: Course[] = [], min = D < 15 ? 5 : D <= 36 ? 6 : D <= 60 ? 8 : 10;
+  const n = Math.max(1, Math.ceil(H / width - 0.15)), h = H / n; // equal courses, no strip at the top
+  for (let no = 1; no <= n; no++) { const z = (no - 1) * h, design = Math.max(ca, tankShell(D, H - z, SG, Sd, ca)), test = Math.max(0, tankShell(D, H - z, 1, Sd * 1.07, 0)), t = Math.max(min, plate(Math.max(design, test, min))); o.push({ no, h, z, design, test, min, t, mass: Math.PI * D * h * t / 1000 * 7850 }); }
+  return o;
+}
 export function pumpPower(Wkgh: number, rho: number, dpBar: number, eff: number) {
   const q = Wkgh / rho; // m3/h
   const hyd = q * dpBar / 36; // kW

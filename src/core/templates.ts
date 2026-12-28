@@ -20,7 +20,7 @@ const L = (flow: number, t: number, p: number, rho: number, mu: number, comp: St
 const V = (flow: number, t: number, p: number, mw: number, z: number, mu: number, comp: Stream['comp']): Stream => ({ phase: 'V', flow, t, p, mw, z, mu, comp });
 const M = (flow: number, t: number, p: number, rho: number, mu: number, comp: Stream['comp']): Stream => ({ phase: 'M', flow, t, p, rho, mu, comp });
 
-const base = (o: { name: string; number: string; industry: Industry; unit: string; area: number; description: string; rack: Project['rack']; equipment: Equipment[]; lines: Line[] }): Project => applyRules({
+const base = (o: { name: string; number: string; industry: Industry; unit: string; area: number; description: string; rack: Project['rack']; equipment: Equipment[]; lines: Line[]; farm?: Project['farm'] }): Project => applyRules({
   schema: 1, id: crypto.randomUUID(), client: 'Client name', contractor: 'Contractor name', location: 'Site location', phase: 'FEED', basis: basis(), instruments: [], docs: {}, updated: new Date().toISOString(), ...o,
 });
 
@@ -157,6 +157,29 @@ export const chemical = () => base({
   ]),
 });
 
+const liq = (flow: number, name: string, p: number, rho: number, mu: number, pv: number, t = 25): Stream => ({ ...L(flow, t, p, rho, mu, { [name]: flow }), pv });
+export const tankFarm = () => base({
+  name: 'Crude and product tank farm', number: 'PF-4001', industry: 'Oil & Gas', unit: 'Unit 400, Storage', area: 400,
+  description: 'Crude oil arrives by pipeline and is held in two external floating roof tanks, then pumped to the refinery. Gasoline is stored in a tank with an internal floating roof and diesel in a fixed cone roof tank; both are pumped to truck loading. Each pair of tanks shares a bund.',
+  rack: { e0: 2, e1: 140, n: 60, width: 6, el: 5.5 },
+  equipment: mkEq([
+    ['BL-401', 'bl_in', 'Crude oil from pipeline', 50, 117, 0, 61, 5.5], ['BL-402', 'bl_out', 'Crude oil to refinery', 792, 200, 144, 61.5, 5.5, 180],
+    ['BL-403', 'bl_in', 'Gasoline from refinery', 50, 347, 0, 59.4, 5.5], ['BL-404', 'bl_out', 'Gasoline to truck loading', 792, 330, 144, 59.4, 5.5, 180],
+    ['BL-405', 'bl_in', 'Diesel from refinery', 50, 447, 0, 58, 5.5], ['BL-406', 'bl_out', 'Diesel to truck loading', 792, 430, 144, 58, 5.5, 180],
+    ['T-401', 'tee', 'Crude to either tank', 140, 117, 14, 61.6, 6.7], ['T-402', 'tee', 'Crude from either tank', 520, 217, 63, 79, 0.85],
+    ['TK-401', 'tank', 'Crude oil tank', 280, 100, 38, 120, 0, 0, { D: 30, H: 14.5, roof: 2, mixers: 1 }], ['TK-402', 'tank', 'Crude oil tank', 280, 215, 88, 120, 0, 0, { D: 30, H: 14.5, roof: 2, mixers: 1 }],
+    ['TK-403', 'tank', 'Gasoline tank', 280, 330, 32, 14, 0, 0, { D: 20, H: 14.5, roof: 1 }], ['TK-404', 'tank', 'Diesel tank', 280, 430, 78, 14, 0, 0, { D: 24, H: 14.5 }],
+    ['P-401', 'pump', 'Crude transfer pumps', 620, 217, 110, 70, 0, 90, {}, { spared: true }], ['P-402', 'pump', 'Gasoline loading pumps', 540, 347, 56, 50, 0, 90, {}, { spared: true }], ['P-403', 'pump', 'Diesel loading pumps', 540, 447, 104, 50, 0, 90, {}, { spared: true }],
+  ]),
+  lines: mkLn([
+    [1, 'BL-401.o', 'T-401.a', 'PL', liq(425000, 'Crude oil', 4, 850, 8, 0.55)], [2, 'T-401.b', 'TK-401.in', 'PL', liq(212500, 'Crude oil', 2.5, 850, 8, 0.55)], [3, 'T-401.d', 'TK-402.in', 'PL', liq(212500, 'Crude oil', 2.5, 850, 8, 0.55)],
+    [4, 'TK-401.out', 'T-402.c', 'PL', liq(212500, 'Crude oil', 0.6, 850, 8, 0.55)], [5, 'TK-402.out', 'T-402.a', 'PL', liq(212500, 'Crude oil', 0.6, 850, 8, 0.55)], [6, 'T-402.b', 'P-401.suc', 'PL', liq(425000, 'Crude oil', 0.5, 850, 8, 0.55)], [7, 'P-401.dis', 'BL-402.i', 'PL', liq(425000, 'Crude oil', 8, 850, 8, 0.55)],
+    [8, 'BL-403.o', 'TK-403.in', 'PL', liq(111000, 'Gasoline', 3, 740, 0.5, 0.6)], [9, 'TK-403.out', 'P-402.suc', 'PL', liq(111000, 'Gasoline', 0.5, 740, 0.5, 0.6)], [10, 'P-402.dis', 'BL-404.i', 'PL', liq(111000, 'Gasoline', 5, 740, 0.5, 0.6)],
+    [11, 'BL-405.o', 'TK-404.in', 'PL', liq(126000, 'Diesel', 3, 840, 3.5, 0.01)], [12, 'TK-404.out', 'P-403.suc', 'PL', liq(126000, 'Diesel', 0.5, 840, 3.5, 0.01)], [13, 'P-403.dis', 'BL-406.i', 'PL', liq(126000, 'Diesel', 5, 840, 3.5, 0.01)],
+  ]),
+  farm: { bunds: [{ id: 'B1', name: 'Crude tank bund', tanks: ['TK-401', 'TK-402'] }, { id: 'B2', name: 'Product tank bund', tanks: ['TK-403', 'TK-404'] }] },
+});
+
 export const blank = (): Project => base({
   name: 'New project', number: 'PF-0001', industry: 'Oil & Gas', unit: 'Unit 100', area: 100, description: 'Describe the process here.',
   rack: { e0: 2, e1: 52, n: 20, width: 6, el: 5.5 }, equipment: [], lines: [],
@@ -166,5 +189,6 @@ export const TEMPLATES: { id: string; industry: string; name: string; make: () =
   { id: 'og', industry: 'Oil & Gas', name: 'Wellstream separation, compression and crude storage', make: oilGas },
   { id: 'pc', industry: 'Petrochemicals', name: 'Benzene / toluene splitter', make: petrochem },
   { id: 'ch', industry: 'Chemicals', name: 'Sodium acetate reaction unit', make: chemical },
+  { id: 'tf', industry: 'Oil & Gas', name: 'Crude and product tank farm', make: tankFarm },
   { id: 'new', industry: 'Any', name: 'Blank project', make: blank },
 ];

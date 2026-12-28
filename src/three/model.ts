@@ -6,6 +6,7 @@ import { resolve, type REq } from '../core/resolve';
 import { legs, piping, rackSteel, radius, spareOffset, type Leg } from '../core/piping';
 import { fluid, elbow, od } from '../core/data';
 import { dist, unit } from '../core/router';
+import { bunds } from '../core/tankfarm';
 import { fireExtents } from '../drawings/fire';
 import { fireModel } from './fire';
 import { zoneModel } from './zones';
@@ -16,7 +17,7 @@ export const LAYER_NAMES = ['Equipment', 'Piping', 'Structure', 'Fire', 'Zones',
 export type LayerName = (typeof LAYER_NAMES)[number];
 
 const mat = (color: number, rough = 0.6, metal = 0.15, o: Partial<THREE.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...o });
-const makeMats = () => ({ shell: mat(0xc4cbd3, 0.45, 0.35), machine: mat(0x4a7fa5, 0.5, 0.3), motor: mat(0x3d5a72, 0.5, 0.3), hx: mat(0xb9c2c9, 0.45, 0.35), steel: mat(0xa6733f, 0.7, 0.1), concrete: mat(0xb8b5ac, 0.95, 0), plat: mat(0xd9b23c, 0.7, 0.1), dark: mat(0x3a3f45, 0.6, 0.3), valve: mat(0xb03a2e, 0.5, 0.2), ground: mat(0xe3e1da, 1, 0), tee: mat(0x1b4f9c) });
+const makeMats = () => ({ shell: mat(0xc4cbd3, 0.45, 0.35), machine: mat(0x4a7fa5, 0.5, 0.3), motor: mat(0x3d5a72, 0.5, 0.3), hx: mat(0xb9c2c9, 0.45, 0.35), steel: mat(0xa6733f, 0.7, 0.1), concrete: mat(0xb8b5ac, 0.95, 0), plat: mat(0xd9b23c, 0.7, 0.1), dark: mat(0x3a3f45, 0.6, 0.3), valve: mat(0xb03a2e, 0.5, 0.2), ground: mat(0xe3e1da, 1, 0), tee: mat(0x1b4f9c), wall: mat(0xc4cbd3, 0.45, 0.35, { side: THREE.DoubleSide }) });
 type Mats = ReturnType<typeof makeMats>;
 
 class ArcCurve extends THREE.Curve<THREE.Vector3> {
@@ -45,6 +46,7 @@ export function buildModel(p: Project): THREE.Group {
   }
   for (const run of pp.runs.values()) for (const g of legs(run)) L.Piping.add(pipe(g, M));
   if (p.lines.length) { const g = new THREE.Group(); g.name = 'Pipe rack'; for (const b of rackSteel(p)) box(g, b.max[0] - b.min[0], b.max[2] - b.min[2], b.max[1] - b.min[1], (b.min[0] + b.max[0]) / 2, (b.min[2] + b.max[2]) / 2, -(b.min[1] + b.max[1]) / 2, M.steel); L.Structure.add(g); }
+  for (const b of bunds(p)) { const g = new THREE.Group(), q = b.rect, w = q.x1 - q.x0, h = q.y1 - q.y0, cx = (q.x0 + q.x1) / 2, cy = (q.y0 + q.y1) / 2; g.name = b.name; for (const [L0, W0, x, y] of [[w + 0.6, 0.3, cx, q.y0 - 0.15], [w + 0.6, 0.3, cx, q.y1 + 0.15], [0.3, h, q.x0 - 0.15, cy], [0.3, h, q.x1 + 0.15, cy]]) box(g, L0, b.wall + 0.2, W0, x, b.wall / 2 - 0.1, -y, M.concrete); const fl = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, h), M.concrete); fl.position.set(cx, -0.26, -cy); g.add(fl); L.Civil.add(g); }
   L.Fire.add(fireModel(p)); L.Zones.add(zoneModel(p));
   const x = fireExtents(p), gnd = new THREE.Mesh(new THREE.BoxGeometry(x.e1 - x.e0, 0.1, x.n1 - x.n0), M.ground); gnd.position.set((x.e0 + x.e1) / 2, -0.32, -(x.n0 + x.n1) / 2); gnd.name = 'Paving'; L.Civil.add(gnd);
   return root;
@@ -54,6 +56,21 @@ function head(g: THREE.Object3D, D: number, x: number, y: number, z: number, dir
   const q = new THREE.Mesh(new THREE.SphereGeometry(D / 2, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), m); q.scale.y = 0.5; const w = new THREE.Group(); w.add(q); w.rotation.z = { up: 0, down: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 }[dir]; w.position.set(x, y, z); g.add(w);
 }
 
+/** Shell, roof and what stands on it */
+function tankBody(g: THREE.Group, e: REq, M: Mats) {
+  const d = e.dims, r = d.D / 2;
+  if (d.roof !== 2) {
+    cyl(g, r, d.H, 0, d.H / 2, 0, M.shell, 'y', r, 64); cyl(g, r, d.rh, 0, d.H + d.rh / 2, 0, M.hx, 'y', 0.05, 64); cyl(g, 0.2, 0.7, 0, d.H + d.rh + 0.3, 0, M.dark, 'y', 0.2, 12);
+    if (d.roof === 1) { const n = Math.max(4, Math.ceil(Math.PI * d.D / 10)); for (let k = 0; k < n; k++) { const a = (k + 0.5) / n * 2 * Math.PI, b = box(g, 1, 0.45, 0.3, (r + 0.1) * Math.cos(a), d.H - 0.35, (r + 0.1) * Math.sin(a), M.dark); b.rotation.y = -a + Math.PI / 2; } }
+    return;
+  }
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.H, 64, 1, true), M.wall); wall.position.y = d.H / 2; g.add(wall); const z = d.hmin + (d.hmax - d.hmin) * 0.6;
+  cyl(g, r - 0.2, 0.12, 0, z, 0, M.hx, 'y', r - 0.2, 64);
+  const flat = (r0: number, r1: number, y: number, h: number, m: THREE.Material) => { const s = new THREE.Shape(); s.absarc(0, 0, r1, 0, Math.PI * 2, false); const c = new THREE.Path(); c.absarc(0, 0, r0, 0, Math.PI * 2, true); s.holes.push(c); const q = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 48 }), m); q.rotation.x = -Math.PI / 2; q.position.y = y; g.add(q); };
+  flat(Math.max(0.5, r - 0.2 - Math.max(1.5, d.D * 0.08)), r - 0.2, z, 0.5, M.hx); flat(r - 0.63, r - 0.57, z + 0.5, 0.6, M.dark); flat(r, r + 0.9, d.H - 1, 0.08, M.plat);
+  const rail = new THREE.Mesh(new THREE.TorusGeometry(r + 0.9, 0.03, 6, 64), M.plat); rail.rotation.x = Math.PI / 2; rail.position.y = d.H + 0.1; g.add(rail);
+  const drop = d.H - 0.5 - z - 0.3, run = Math.min(d.D * 0.8, Math.max(2, d.D * 0.55)), L = Math.hypot(drop, run), lad = box(g, L, 0.12, 0.8, -r + 0.6 + run / 2, z + 0.3 + drop / 2, 0, M.plat); lad.rotation.z = -Math.atan2(drop, run); cyl(g, 0.1, d.H - 0.3, r - 1.2, (d.H + 0.8) / 2 + 0.2, 1.5, M.dark, 'y', 0.1, 12);
+}
 /** Local frame: x along the equipment, y up, z = -across */
 function equipment(e: REq, M: Mats): THREE.Group {
   const g = new THREE.Group(), d = e.dims, r = d.D / 2;
@@ -72,7 +89,7 @@ function equipment(e: REq, M: Mats): THREE.Group {
       break;
     }
     case 'vessel_h': cyl(g, r, d.L, 0, d.h0 + r, 0, M.shell, 'x'); head(g, d.D, -d.L / 2, d.h0 + r, 0, 'left', M.shell); head(g, d.D, d.L / 2, d.h0 + r, 0, 'right', M.shell); for (const x of [-0.28 * d.L, 0.24 * d.L]) box(g, 0.3, d.h0 + r * 0.4, d.D * 0.85, x, (d.h0 + r * 0.4) / 2, 0, M.concrete); break;
-    case 'tank': { cyl(g, r, d.H, 0, d.H / 2, 0, M.shell, 'y', r, 48); cyl(g, r, d.D * 0.08, 0, d.H + d.D * 0.04, 0, M.hx, 'y', 0.05, 48); const pts: THREE.Vector3[] = []; for (let i = 0; i <= 24; i++) { const a = -0.4 - i / 24 * Math.min(4.5, d.H / (r * 0.7)); pts.push(new THREE.Vector3((r + 0.45) * Math.cos(a), i / 24 * d.H, (r + 0.45) * Math.sin(a))); } for (const o of [0, 1]) g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => q.clone().setY(q.y + o))), 48, o ? 0.03 : 0.08, 6), M.plat)); break; }
+    case 'tank': { tankBody(g, e, M); const pts: THREE.Vector3[] = []; for (let i = 0; i <= 24; i++) { const a = -0.4 - i / 24 * Math.min(4.5, d.H / (r * 0.7)); pts.push(new THREE.Vector3((r + 0.45) * Math.cos(a), i / 24 * d.H, (r + 0.45) * Math.sin(a))); } for (const o of [0, 1]) g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => q.clone().setY(q.y + o))), 48, o ? 0.03 : 0.08, 6), M.plat)); break; }
     case 'pump': box(g, 1.8, 0.2, 0.75, 0, 0.1, 0, M.concrete); cyl(g, 0.3, 0.3, -0.6, 0.85, 0, M.machine, 'x'); box(g, 0.35, 0.6, 0.35, -0.6, 0.45, 0, M.machine); cyl(g, 0.13, 0.5, -0.2, 0.85, 0, M.machine, 'x'); cyl(g, 0.24, 0.75, 0.45, 0.85, 0, M.motor, 'x'); box(g, 0.6, 0.42, 0.4, 0.45, 0.4, 0, M.motor); break;
     case 'compressor': box(g, d.L, 0.35, d.W, 0, 0.17, 0, M.concrete); cyl(g, 0.85, d.L * 0.5, -d.L * 0.12, 1.45, 0, M.machine, 'x'); box(g, d.L * 0.45, 0.8, 1.2, -d.L * 0.12, 0.7, 0, M.machine); cyl(g, 0.6, d.L * 0.28, d.L * 0.33, 1.45, 0, M.motor, 'x'); box(g, d.L * 0.25, 0.7, 1, d.L * 0.33, 0.7, 0, M.motor); for (const s of [-1, 1]) cyl(g, 0.22, 0.8, s * d.L / 4, 2.2, 0, M.machine); break;
     case 'hx': cyl(g, r, d.L, 0, d.h0 + r, 0, M.hx, 'x'); head(g, d.D, d.L / 2, d.h0 + r, 0, 'right', M.hx); cyl(g, r * 1.15, 0.12, -d.L / 2 + 0.75, d.h0 + r, 0, M.dark, 'x'); cyl(g, r * 1.15, 0.12, -d.L / 2, d.h0 + r, 0, M.dark, 'x'); for (const x of [-0.3 * d.L, 0.2 * d.L]) box(g, 0.25, d.h0 + r * 0.3, d.D * 0.8, x, (d.h0 + r * 0.3) / 2, 0, M.concrete); break;

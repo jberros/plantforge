@@ -26,18 +26,18 @@ The central idea is **model once, issue everything**. The user defines equipment
 | Discipline | Generated | Draft | Tracked |
 | --- | --- | --- | --- |
 | Process | Basis of design, process description, PFD, heat and mass balance, P&ID, equipment list, sizing calculations, pump and system curves, relief valve sizing and flare loads, utility summary | | Simulation report, flare study |
-| Mechanical | Datasheet per item | Specifications: vessels, tanks, exchangers, rotating, coating and insulation | |
+| Mechanical | Datasheet per item, tank general arrangements, tank farm design | Specifications: vessels, tanks, exchangers, rotating, coating and insulation | |
 | Piping | Plot plan, 3D model, line list, material classes, valve list, take-off, isometrics with PCF | Fabrication and testing specification | Stress analysis, general arrangements, support drawings |
 | Instrument | Index, I/O list, control, shutdown and relief valve datasheets | Cause and effect, specification | Loop diagrams, hook-ups |
 | Electrical | Load list, single-line diagram, hazardous area plan, sections and source schedule | Cable schedule, specification | |
-| Civil | Foundation loading schedule | Specification | Geotechnical report, foundation and steel drawings |
+| Civil | Tank farm layout, foundation loading schedule | Specification | Geotechnical report, foundation and steel drawings |
 | HSE | | HAZOP worksheet | SIL and environmental studies |
 | Fire protection | Design basis, layout, P&IDs for water storage and pumps, ring main and foam, detection layout, calculations, equipment list and take-off, datasheets | Cause and effect, fireproofing schedule, specification | Fire and explosion risk assessment, detector mapping |
 | Procurement | | Requisitions, bid evaluations | Expediting and inspection plan |
-| Project | Document register with progress | | Schedule, cost estimate, execution plan |
+| Project | Document register with progress, design review record, design rules in use | | Schedule, cost estimate, execution plan |
 | Construction | | | Commissioning procedures, work packages |
 
-The register filters this matrix by phase: Concept, FEED, EPC and EPCm. The full matrix is `DOC_TYPES` in `src/docs/register.ts`.
+The register filters this matrix by phase: Concept, APS (avant-projet sommaire), APD (avant-projet détaillé), FEED, EPC and EPCm. Each project can add or leave out document types in a phase. The full matrix is `DOC_TYPES` in `src/docs/register.ts`.
 
 ## 4. How it works
 
@@ -72,6 +72,10 @@ flowchart LR
 | Piping | `src/core/router.ts`, `piping.ts` | Orthogonal A* routing, component placement, clash check, take-off, PCF |
 | Hydraulics | `src/core/hydraulics.ts` | Pump suction and discharge losses on the routed pipe, NPSH, system curve |
 | Control valves | `src/core/valve.ts`, `cv.ts` | Pressures around each valve, IEC sizing, body and trim, check with the routed pipe |
+| Tank farm | `src/core/tankfarm.ts`, `farmedit.ts` | Roof types, bunds, spacing, shell courses, nozzle schedule |
+| Company rules | `src/core/ruleset.ts` | Every rule with its public default, limits and source; private rules file |
+| Isometric edits | `src/core/isoedit.ts` | Lengths, offsets, valve places, quantities and added items by hand |
+| Reviews | `src/core/review.ts` | Phases, comments, issue records, changes since the last issue, approval |
 | Hazardous areas | `src/core/hac.ts` | Sources of release, zone volumes, gas group, temperature class, equipment protection level |
 | Fire protection | `src/core/fire.ts`, `fireedit.ts` | Hazards, zones, demand, ring main network, pumps, foam, sprinklers, detection, layout and its edits |
 | Drawings | `src/drawings/` | One primitive format, rendered to SVG, PDF and DXF |
@@ -96,7 +100,9 @@ Design choices:
 | Columns | Souders-Brown flooding, tray count is an input |
 | Exchangers and air coolers | LMTD with assumed U |
 | Pumps and compressors | Hydraulic and isentropic power, API 610 driver margin |
-| Tanks | API 650 one-foot method |
+| Tanks | API 650 one-foot method for every shell course; internal floating roofs to Annex H, external to Annex C |
+| Bunds | 110 % of the largest tank, less the other tanks, below a freeboard of 0.15 m; wall 1.5 m where there is room |
+| Tank spacing | NFPA 30: 1/6 of the sum of diameters up to 45 m; above that 1/4 for floating and 1/3 for fixed roofs; property line and buildings by roof type and liquid |
 | Relief loads | API 521: external fire, blocked vapour and liquid outlets, control valve failure, gas blowby, loss of cooling, reflux or power, excess heat, tube rupture (10/13 rule), thermal expansion, blocked compressor discharge |
 | Relief areas | API 520 Part I: critical and subcritical vapour, liquid with viscosity correction, two-phase by the omega method (frozen flow); API 526 orifices |
 | Tank vents | API 2000: normal breathing and emergency fire venting |
@@ -105,7 +111,7 @@ Design choices:
 | Pump suction and system curve | Darcy-Weisbach on the routed length plus equivalent lengths of fittings, 110 % flow, lowest working level |
 | Fire zones | Flammable equipment closer than 15 m is one zone, up to 30 m a side; each tank with its bund is a zone; one fire at a time |
 | Water spray | NFPA 15 and API RP 2030 rates: 10.2 L/min.m2 on vessels and exchangers, 20.4 on pumps and compressors, 4.1 on tank shells |
-| Foam | NFPA 11: 4.1 L/min.m2 on tank surface and bund, chambers and hoses by tank diameter, 55 or 30 min, 100 % reserve |
+| Foam | NFPA 11: 4.1 L/min.m2 on tank surface and bund, chambers and hoses by tank diameter, 55 or 30 min; 12.2 L/min.m2 for 20 min on rim seals of steel floating roofs; large bunds in compartments of 2,000 m2; 100 % reserve |
 | Sprinklers | NFPA 13 density / area; inert gas flooding for electrical rooms |
 | Ring main | Hazen-Williams, looped network solved by the gradient method, normal and with each section shut in turn |
 | Fire pumps and tanks | NFPA 20 standard ratings, one electric and one diesel set per duty; NFPA 22 storage and 8 h refill |
@@ -115,12 +121,12 @@ Design choices:
 | Stage | Scope | Done when |
 | --- | --- | --- |
 | **1. Working core (released, 0.1)** | Everything marked generated or draft in section 3, three sample projects, export package | Tests pass, sample projects have no open checks, exported files open in independent readers |
-| **2. Engineering depth (in progress, 0.4)** | Done: relief cases, P&ID editing on the sheet, reducers and branch fittings, standby pump piping, pump NPSH and system curves, fire protection, control valve sizing from the system, hazardous area classification. Next: company rule sets kept outside the repository, tank farm design (spacing, bund volume, tank nozzles), vessel nozzle reinforcement, wind and seismic, loop diagrams, foundation drawings | A discipline lead signs off each method against a benchmark job |
+| **2. Engineering depth (in progress, 0.5)** | Done: relief cases, P&ID editing on the sheet, reducers and branch fittings, standby pump piping, pump NPSH and system curves, fire protection, control valve sizing from the system, hazardous area classification, tank farm design, company rules in a private file, APS and APD phases with reviews and approval, hand edits on isometrics and material. Next: comparison with an existing tank farm, pipe supports and spools, vessel nozzle reinforcement, wind and seismic, loop diagrams, foundation drawings | A discipline lead signs off each method against a benchmark job |
 | **3. Team and control** | Server and database, accounts and roles, check and approve workflow, transmittals, comments, model history and revision clouds, multi-unit projects | Two disciplines work on one project with an audit trail |
 | **4. Connections** | DEXPI / ISO 15926 P&ID exchange, IFC and STEP export, HYSYS / Aspen Plus / DWSIM import, CAESAR II neutral file, Primavera and MS Project, supplier catalogues | Round trip with one tool in each group |
 | **5. Commercial and construction** | Cost estimate, WBS and schedule, bid tabulation, expediting, work packages, weld and test-pack tracking, commissioning systems | One pilot EPCm package run end to end |
 
-Suggested order for the rest of stage 2: company rule sets, tank farm design, vessel nozzles with wind and seismic.
+Suggested order for the rest of stage 2: a check against a known tank farm, pipe supports and spool drawings, vessel nozzles with wind and seismic.
 
 ## 7. Quality and risk
 
@@ -133,7 +139,7 @@ Suggested order for the rest of stage 2: company rule sets, tank farm design, ve
 | Large models slow the browser | Results are cached and recalculated only when geometry changes. Routing moves to a worker in stage 2 |
 | Loss of data in browser storage | Project file save and open, moved to a server in stage 3 |
 
-## 8. Limits of version 0.4
+## 8. Limits of version 0.5
 
 - No thermodynamic simulation. Streams are typed in or imported from CSV; the app checks the mass balance.
 - One unit per project and one P&ID sheet per equipment item.
@@ -145,5 +151,8 @@ Suggested order for the rest of stage 2: company rule sets, tank farm design, ve
 - Fluorine-free foams can need higher rates than the NFPA 11 minimum. The product listing decides.
 - Relief loads use normal flows, a design-pressure limit for battery-limit sources unless one is entered, and simplified properties. Two-phase areas leave out flashing. Runaway reaction needs test data entered by the user. Inlet pressure loss, outlet velocity and reaction force are not checked.
 - P&ID layout is automatic: items move along and between lines, but bubbles and lines are not placed freely.
-- Layout checks cover overlap and 1.5 m access, not fire and explosion spacing.
+- Layout checks cover overlap, access and tank spacing, not other fire and explosion distances.
+- Tank nozzles other than line connections are quantities by usual practice. Wind girders, anchorage, roof plates and floating roof buoyancy are not calculated, and tanks above 61 m diameter need the variable-design-point method. Bund volume leaves out rain, fire water and earth slopes.
+- Isometrics move along the plant axes. Sloped or rolled pipe, 45 degree elbows and spool breaks are not modelled, and hand edits do not survive if a line is deleted and drawn again.
+- Reviews are kept in the project file. The app does not prove who recorded an approval; the signed minutes do.
 - Code tables are typed in from common references and need verification against the licensed standards.

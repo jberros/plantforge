@@ -1,0 +1,29 @@
+/** Tank farm design document, design rules in use, and the design review record. */
+import type { Project } from '../core/types';
+import { bunds, courses, roofFacts, roofName, setbacks, spacing, tankNozzles, tanksOf } from '../core/tankfarm';
+import { fire } from '../core/fire';
+import { RULES, rule, ruleName } from '../core/ruleset';
+import { changes, lastIssue, phaseName } from '../core/review';
+import { sig as f } from '../core/calc';
+import { h, kv, note, para, table, ul, type Block, type Doc } from './doc';
+import { docItem } from './register';
+
+export function tankFarmDoc(p: Project): Doc {
+  const ts = tanksOf(p), bs = bunds(p), sp = spacing(p), sb = setbacks(p), z = fire(p).zones, b: Block[] = [];
+  b.push(h('1 Tanks'), table(['Tag', 'Service', 'Roof', 'Diameter m', 'Height m', 'Gross m3', 'Working m3', 'Bottom course mm', 'Bund'], ts.map(e => [e.tag, e.service, roofName(e), f(e.dims.D), f(e.dims.H), Math.round(e.dims.vol), Math.round(e.dims.work), e.dims.t, bs.find(q => q.tanks.some(t => t.id === e.id))!.name])));
+  b.push(h('2 Bunds'), para(`Each bund holds ${f(rule(p, 'bund.pct'))} % of its largest tank up to ${f(rule(p, 'bund.free'))} m below the top of the wall. The floor under the other tanks is not counted.`), table(['Bund', 'Tanks', 'Inside m', 'Wall m', 'Floor m2', 'Needed m3', 'Holds m3', 'Least shell to wall m', 'Foam compartments'], bs.map(q => [q.name, q.tanks.map(t => t.tag).join(', '), `${f(q.rect.x1 - q.rect.x0, 4)} x ${f(q.rect.y1 - q.rect.y0, 4)}`, f(q.wall), Math.round(q.floor), Math.round(q.need), Math.round(q.have), f(q.clear), z.find(x => x.tank?.lead && q.tanks.some(t => t.id === x.tank!.eq.id))?.tank!.parts ?? '-'])), ul('Walls and floor hold the liquid without leaking; pipes pass through sealed sleeves or over the wall.', 'Slope the floor to a sump. The drain valve stands outside the wall and is kept closed.', 'Give each bund at least two ways out on opposite sides.', 'Add rain and fire water to the volume where the local rules ask for it.'));
+  b.push(h('3 Spacing between tanks'), sp.length ? table(['Tanks', 'Shell to shell m', 'Wanted m', 'Rule', 'Result'], sp.map(s => [`${s.a.tag}, ${s.b.tag}`, f(s.gap), f(s.need), s.rule, s.ok ? 'Meets the rule' : 'Too close'])) : para('No tanks stand close enough to each other for a spacing rule.'));
+  if (sb.length) b.push(h('4 Distances from the shell'), table(['Tank', 'Based on', 'Property line, wanted m', 'Property line, has m', 'Buildings, wanted m', 'Nearest building', 'Has m'], sb.map(s => [s.tank.tag, s.basis, f(s.prop), s.propGap === null ? 'Line not entered' : f(s.propGap), f(s.bldg), s.near?.name ?? '-', s.near ? f(s.near.gap) : '-'])), note('Distances assume that the fire brigade can protect the neighbours. Stricter values may apply without it.'));
+  b.push(h('5 Shell courses'), table(['Tank', ...Array.from({ length: Math.max(...ts.map(e => courses(e).length)) }, (_, i) => `Course ${i + 1}`)], ts.map(e => { const c = courses(e), n = Math.max(...ts.map(q => courses(q).length)); return [e.tag, ...Array.from({ length: n }, (_, i) => c[i] ? `${c[i].t} mm` : '-')]; })));
+  ts.forEach((e, i) => b.push(h(`${6 + i} ${e.tag}, ${e.service}`), kv(roofFacts(e), 'Roof and seal'), table(['Mark', 'Qty', 'NPS', 'Rating', 'Service', 'Height m', 'From north deg', 'Remark'], tankNozzles(p, e).map(q => [q.mark, q.qty, q.nps, q.rating, q.service, q.el === null ? 'Roof' : f(q.el), q.deg, q.note ?? '']), 'Nozzles and openings')));
+  b.push(note('Openings other than line connections follow usual practice for the diameter. The tank maker confirms them. Spacing and distances need approval by the fire engineer and the authority.')); return { key: 'TKD', title: 'Tank farm design', landscape: true, blocks: b };
+}
+export const rulesDoc = (p: Project): Doc => ({ key: 'RUL', title: 'Design rules in use', landscape: true, blocks: [para(`Rule set: ${ruleName(p)}. Rules marked as changed replace the public default.`), ...[...new Set(RULES.map(r => r.group))].map(g => table(['Rule', 'Value', 'Unit', 'Default', 'Status', 'Default taken from'], RULES.filter(r => r.group === g).map(r => { const v = rule(p, r.key); return [r.label, f(v), r.unit, f(r.def), v === r.def ? 'Default' : 'Changed', r.ref]; }), g)), note('Distances changed on the Hazardous areas page apply on top of these rules for this project only.')] });
+
+export function reviewRecord(p: Project): Doc {
+  const b: Block[] = [], all = p.reviews ?? [], name = (k: string) => k ? docItem(p, k)?.title ?? k : 'General';
+  b.push(table(['Phase', 'Review', 'Date', 'Type', 'Comments', 'Open', 'Decision', 'By'], all.map(r => [r.phase, r.title, r.date, r.kind === 'final' ? 'Final, for approval' : 'During the phase', r.comments.length, r.comments.filter(c => c.status !== 'Closed').length, r.decision ?? '-', r.decidedBy ? `${r.decidedBy}, ${r.decidedOn}` : '-']), 'Reviews')); if (!all.length) b.push(para('No review has been held yet.'));
+  for (const r of all) { b.push(h(`${r.title}, ${r.date}`), kv([['Phase', `${r.phase}, ${phaseName(r.phase)}`], ['Present', r.people || '-'], ['Documents issued', r.snap ? r.snap.on : 'Not issued'], ...(r.decision ? [['Decision', `${r.decision}, ${r.decidedBy}, ${r.decidedOn}`] as [string, string]] : [])])); if (r.comments.length) b.push(table(['No', 'Document', 'Comment', 'By', 'Action by', 'Due', 'Answer', 'Status'], r.comments.map(c => [c.no, name(c.doc), c.text, c.by || '-', c.owner || '-', c.due || '-', c.reply || '-', c.status]), 'Comments')); }
+  const last = lastIssue(p); if (last?.snap) { const c = changes(p, last.snap); b.push(h(`Changes since ${last.title}`)); b.push(c.length ? table(['Group', 'Item', 'Was', 'Now'], c.map(q => [q.group, q.what, q.was, q.now])) : para('Nothing has changed since the documents were issued.')); }
+  return { key: 'REV', title: 'Design review record', landscape: true, blocks: b };
+}

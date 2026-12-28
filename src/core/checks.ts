@@ -11,6 +11,9 @@ import { controlValves } from './cv';
 import { openCases, relief } from './relief';
 import { fire } from './fire';
 import { hac } from './hac';
+import { farmChecks } from './tankfarm';
+import { rule } from './ruleset';
+import { lostBom } from './isoedit';
 import { C } from './checkutil';
 
 export interface Issue { level: 'error' | 'warning' | 'info'; area: string; subject: string; text: string }
@@ -52,16 +55,19 @@ export function checks(p: Project, withPiping = true): Issue[] {
   for (const l of p.lines) for (const i of l.items) if (i.kind === 'cv' && !p.instruments.some(q => q.acts === i.tag)) add('warning', 'Control', i.tag, 'No controller drives this control valve');
   // Fire protection
   for (const i of fire(p).issues) add(i.level, 'Fire protection', i.subject, i.text);
+  for (const i of farmChecks(p)) add(i.level, 'Tank farm', i.subject, i.text);
   // Layout
+  const access = rule(p, 'lay.access');
   const majors = r.equipment.filter(e => !isNode(e.type));
   for (let i = 0; i < majors.length; i++) for (let j = i + 1; j < majors.length; j++) {
     const a = majors[i], b = majors[j]; let min = Infinity, over = false;
     for (const x of a.boxes) for (const y of b.boxes) { const dx = Math.max(0, x.min[0] - y.max[0], y.min[0] - x.max[0]), dy = Math.max(0, x.min[1] - y.max[1], y.min[1] - x.max[1]), dz = Math.max(0, x.min[2] - y.max[2], y.min[2] - x.max[2]); min = Math.min(min, Math.hypot(dx, dy)); if (!dx && !dy && !dz) over = true; }
     if (over) add('error', 'Layout', `${a.tag} / ${b.tag}`, 'Equipment envelopes overlap');
-    else if (min < 1.5 && Math.abs(a.el - b.el) < 1) add('warning', 'Layout', `${a.tag} / ${b.tag}`, `Clear distance ${min.toFixed(1)} m is below 1.5 m access`);
+    else if (min < access && Math.abs(a.el - b.el) < 1) add('warning', 'Layout', `${a.tag} / ${b.tag}`, `Clear distance ${min.toFixed(1)} m is below ${access} m access`);
   }
   if (withPiping) {
     const pp = piping(p);
+    for (const b of lostBom(p)) add('warning', 'Isometrics', b.line, b.item ? `A quantity set by hand for ${b.item.toLowerCase()} no longer has a matching item. Check the bill of material` : 'Hand changes belong to a pipe that no longer exists');
     for (const i of hac(p).issues) add(i.level, 'Hazardous areas', i.subject, i.text);
     for (const v of controlValves(p)) if (v.warn) add('warning', 'Control valves', v.tag, v.warn);
     for (const h of pumpHydraulics(p)) if (h.calc.warn) add('warning', 'Pump hydraulics', h.pump.tag, h.calc.warn);

@@ -6,10 +6,13 @@ import { resolve, type CalcSheet, type REq, type RLine } from './resolve';
 import { spareOffset } from './piping';
 import { nextMotor, od, wall, npsLabel } from './data';
 import { sig as f } from './calc';
+import { streamHazard } from './hazard';
+import { rule } from './ruleset';
+import { DAM, bundOf, rimSeal } from './tankfarm';
+export { streamHazard } from './hazard';
 
 // ---------------------------------------------------------------- Constants
-export const RATE = { shell: 10.2, machine: 20.4, tank: 4.1, foamTank: 4.1, foamBund: 4.1 };
-export const HYDRANT = 1900, MONITOR = 1900, RESIDUAL = 7, NOZZLE_P = 2.5, SPACING = 50, STANDOFF = 18;
+export const HYDRANT = 1900, MONITOR = 1900, RESIDUAL = 7, NOZZLE_P = 2.5, STANDOFF = 18;
 const K_SPRAY = [18, 26, 35, 41, 51, 64, 81, 103, 116];
 /** NFPA 13 design points: density L/min.m2, area m2, cover per head m2, head K, hose L/min, minutes */
 export const SPRINKLER: Record<string, { name: string; dens: number; area: number; cover: number; K: number; hose: number; min: number }> = {
@@ -24,7 +27,7 @@ const PUMP_GPM = [500, 750, 1000, 1250, 1500, 2000, 2500, 3000, 3500, 4000, 4500
 export interface Rect { x0: number; y0: number; x1: number; y1: number }
 export interface HazardEq { eq: REq; hazard: Hazard; why: string; liquid: boolean; auto: Hazard; rect: Rect; spray: boolean; sprayAuto: boolean; area: number; rate: number; sprayBasis: string; nozzles: number; K: number; flow: number; top: number }
 export interface FireZone { id: string; key: string; name: string; rect: Rect; items: HazardEq[]; tank?: TankFoam; spray: number }
-export interface TankFoam { eq: REq; D: number; H: number; chambers: number; perChamber: number; foam: number; foamMin: number; hoses: number; hoseMin: number; bund: Rect; bundArea: number; pourers: number; bundFoam: number; ring: number; ringNozzles: number; ringK: number; near: string[] }
+export interface TankFoam { eq: REq; D: number; H: number; /** foam goes to the rim seal, not the whole surface */ rim: boolean; /** outlet name */ outlet: string; area: number; rate: number; cool: number; /** carries the pourers of the bund it shares */ lead: boolean; bundName: string; mates: string[]; chambers: number; perChamber: number; foam: number; foamMin: number; hoses: number; hoseMin: number; bund: Rect; bundArea: number; /** compartments made by low walls; foam covers one at a time */ parts: number; pourers: number; bundFoam: number; ring: number; ringNozzles: number; ringK: number; near: string[] }
 export interface Part { name: string; /** water L/min */ water: number; /** foam solution L/min */ solution?: number; min: number; need: number; at: string }
 export interface Scenario { id: string; name: string; parts: Part[]; flow: number; volume: number; concentrate: number; basis: string }
 export interface Placed extends FireItem { tag: string; targets: string[]; s?: number }
@@ -54,53 +57,43 @@ function nearestS(r: Rect, e: number, n: number) { const w = r.x1 - r.x0, h = r.
 const inward = (r: Rect, [x, y]: [number, number], g: number): [number, number] => [x <= r.x0 + 1e-6 ? x + g : x >= r.x1 - 1e-6 ? x - g : x, y <= r.y0 + 1e-6 ? y + g : y >= r.y1 - 1e-6 ? y - g : y];
 
 // ---------------------------------------------------------------- Hazards
-const INERT = /water|steam|condensate|sodium|potassium|caustic|hydroxide|acetate|chloride|nitrogen|carbon dioxide|co2|\bair\b|oxygen|salt|sulph|sulf|hydrochloric|phosphoric|catalyst|solid|ammonium/i, COMBUSTIBLE = /hot oil|thermal|diesel|glycol|lube|fuel oil|gas ?oil|amine|acetic/i;
-/** Water-miscible liquids stop burning when dilute */
-const limit = (n: string) => /acetic|glycol|formic/i.test(n) ? 0.5 : /ethanol|methanol|propanol|acetone/i.test(n) ? 0.2 : 0.1;
-export function streamHazard(l: Pick<RLine, 'fluid' | 'stream'>): { h: Hazard; why: string } {
-  const c = Object.entries(l.stream.comp).filter(x => x[1] > 0), sum = c.reduce((s, x) => s + x[1], 0);
-  if (!sum) return /^(PL|PG|PM|CD|FG)$/.test(l.fluid) ? { h: 'flammable', why: 'no composition given' } : /^HO/.test(l.fluid) ? { h: l.stream.t >= 60 ? 'flammable' : 'combustible', why: 'hot oil' } : { h: 'none', why: 'utility' };
-  const burn = c.filter(x => !INERT.test(x[0])), frac = burn.reduce((s, x) => s + x[1], 0) / sum, hit = burn.filter(x => x[1] / sum >= limit(x[0]) || limit(x[0]) === 0.1 && frac >= 0.1);
-  const pct = `${f(frac * 100)} % ${burn.sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]).join(', ')}`;
-  if (!hit.length) return { h: 'none', why: burn.length ? `only ${pct}` : 'nothing that burns' };
-  return hit.every(x => COMBUSTIBLE.test(x[0])) && l.stream.t < 60 ? { h: 'combustible', why: pct } : { h: 'flammable', why: hit.every(x => COMBUSTIBLE.test(x[0])) ? `${pct}, handled hot` : pct };
-}
 const RANK: Record<Hazard, number> = { none: 0, combustible: 1, flammable: 2 };
-function hazardOf(e: REq, lines: RLine[], cfg: FireConfig): HazardEq {
+function hazardOf(e: REq, lines: RLine[], cfg: FireConfig, p: Project): HazardEq {
   const ls = lines.filter(l => l.from.eq === e.id || l.to.eq === e.id).map(l => ({ l, ...streamHazard(l) })).sort((a, b) => RANK[b.h] - RANK[a.h]);
   const top = ls[0] ?? { h: 'none' as Hazard, why: 'no lines connected' }, hazard = cfg.hazard?.[e.id] ?? top.h, d = e.dims, zt = Math.max(...e.boxes.map(b => b.max[2]));
   const liquid = ls.some(x => x.h !== 'none' && x.l.stream.phase !== 'V') || (hazard !== 'none' && top.h === 'none');
-  let area = 0, rate = RATE.shell, basis = '';
+  let area = 0, rate = rule(p, 'fire.shell'), basis = '';
   if (e.type === 'vessel_h') { area = Math.PI * d.D * d.L + 2.17 * d.D ** 2; basis = 'whole shell and heads'; }
   else if (e.type === 'hx') { area = (Math.PI * d.D * d.L + 1.57 * d.D ** 2) * (d.shells ?? 1); basis = 'whole shell and heads'; }
   else if (['vessel_v', 'column', 'reactor', 'filter'].includes(e.type)) { const z0 = e.el + (d.h0 ?? 1), wet = Math.max(0, Math.min(d.L, 12 - z0)); area = Math.PI * d.D * wet + 1.084 * d.D ** 2 * (wet >= d.L ? 2 : 1); basis = wet < d.L ? 'shell up to 12 m above grade' : 'whole shell and heads'; }
-  else if (e.type === 'pump') { area = 3 * 2 * (e.spared ? 2 : 1); rate = RATE.machine; basis = e.spared ? 'both baseplates plus 0.6 m around' : 'baseplate plus 0.6 m around'; }
-  else if (e.type === 'compressor') { area = (d.L + 1.2) * (d.W + 1.2); rate = RATE.machine; basis = 'skid plus 0.6 m around'; }
+  else if (e.type === 'pump') { area = 3 * 2 * (e.spared ? 2 : 1); rate = rule(p, 'fire.machine'); basis = e.spared ? 'both baseplates plus 0.6 m around' : 'baseplate plus 0.6 m around'; }
+  else if (e.type === 'compressor') { area = (d.L + 1.2) * (d.W + 1.2); rate = rule(p, 'fire.machine'); basis = 'skid plus 0.6 m around'; }
   else if (e.type === 'aircooler') { area = d.L * d.W; basis = 'plan area'; }
   const sprayAuto = hazard === 'flammable' && area > 0 && (e.type === 'compressor' || liquid && e.type !== 'aircooler'), spray = area > 0 && hazard !== 'none' && (cfg.spray?.[e.id] ?? sprayAuto);
   let n = Math.max(e.type === 'pump' ? (e.spared ? 4 : 2) : 4, Math.ceil(area / 4.5)); const need = area * rate; while (need / n / Math.sqrt(NOZZLE_P) > 116) n++;
   const K = K_SPRAY.find(k => k >= need / n / Math.sqrt(NOZZLE_P)) ?? 116;
   return { eq: e, hazard, auto: top.h, why: top.why, liquid, rect: footprint(e), spray, sprayAuto, area, rate, sprayBasis: basis, nozzles: n, K, flow: Math.round(n * K * Math.sqrt(NOZZLE_P)), top: zt };
 }
-/** Bund drawn on the plot plan */
-export const bundRect = (e: REq): Rect => { const b = e.dims.D / 2 + Math.max(1.5, e.dims.H * 0.5); return { x0: e.e - b, x1: e.e + b, y0: e.n - b, y1: e.n + b }; };
 /** NFPA 11 tables for fixed-roof tanks */
 export const foamChambers = (D: number) => D <= 24 ? 1 : D <= 36 ? 2 : D <= 42 ? 3 : D <= 48 ? 4 : D <= 54 ? 5 : D <= 60 ? 6 : 6 + Math.ceil((Math.PI * (D * D - 3600) / 4) / 465);
 export const foamHoses = (D: number): [number, number] => [D <= 19.5 ? 1 : D <= 36 ? 2 : 3, D <= 10.5 ? 10 : D <= 28.5 ? 20 : 30];
-function tankFoam(h: HazardEq): TankFoam {
-  const { D, H } = h.eq.dims, A = Math.PI * D * D / 4, ch = Math.max(D > 12 ? 2 : 1, foamChambers(D)), sol = A * RATE.foamTank, [hoses, hoseMin] = foamHoses(D), bund = bundRect(h.eq), net = (bund.x1 - bund.x0) * (bund.y1 - bund.y0) - A, per = 2 * (bund.x1 - bund.x0 + bund.y1 - bund.y0);
-  const shell = Math.PI * D * H, rn = Math.max(8, Math.ceil(Math.PI * D / 2.4)), ringK = K_SPRAY.find(k => k >= shell * RATE.tank / rn / Math.sqrt(NOZZLE_P)) ?? 116;
-  const perChamber = Math.max(190, Math.ceil(sol / ch / 10) * 10);
-  return { eq: h.eq, D, H, chambers: ch, perChamber, foam: perChamber * ch, foamMin: h.hazard === 'flammable' ? 55 : 30, hoses, hoseMin, bund, bundArea: net, pourers: Math.max(2, Math.ceil(per / 9), Math.ceil(net * RATE.foamBund / 225)), bundFoam: Math.ceil(net * RATE.foamBund / 10) * 10, ring: Math.round(Math.max(rn * ringK * Math.sqrt(NOZZLE_P), shell * RATE.tank)), ringNozzles: rn, ringK, near: [] };
+/** Part of a shared bund around one tank, for the zone outline */
+const cell = (t: TankFoam, r: Rect): Rect => { const g = 3, q = grow(r, g), b = t.bund; return { x0: Math.max(q.x0, b.x0), y0: Math.max(q.y0, b.y0), x1: Math.min(q.x1, b.x1), y1: Math.min(q.y1, b.y1) }; };
+function tankFoam(p: Project, h: HazardEq, hot: HazardEq[]): TankFoam {
+  const { D, H } = h.eq.dims, rim = rimSeal(h.eq), A = rim ? Math.PI * (D * D - (D - 2 * DAM) ** 2) / 4 : Math.PI * D * D / 4, rate = rule(p, rim ? 'fire.foamRim' : 'fire.foamTank'), cool = rule(p, 'fire.tank'), ch = rim ? Math.max(1, Math.ceil(Math.PI * D / rule(p, 'fire.rimSpace'))) : Math.max(D > 12 ? 2 : 1, foamChambers(D)), sol = A * rate, [hoses, hoseMin] = foamHoses(D);
+  const b = bundOf(p, h.eq.id)!, bund = b.rect, burn = b.tanks.filter(t => hot.some(q => q.eq.id === t.id)), net = b.area - b.tanks.reduce((s, t) => s + Math.PI * t.dims.D ** 2 / 4, 0), per = 2 * (bund.x1 - bund.x0 + bund.y1 - bund.y0), kb = rule(p, 'fire.foamBund'), parts = Math.max(1, Math.ceil(net / rule(p, 'fire.bundPart'))), part = net / parts, partFoam = Math.ceil(part * kb / 10) * 10;
+  const shell = Math.PI * D * H, rn = Math.max(8, Math.ceil(Math.PI * D / 2.4)), ringK = K_SPRAY.find(k => k >= shell * cool / rn / Math.sqrt(NOZZLE_P)) ?? 116;
+  const perChamber = Math.max(rim ? 100 : 190, Math.ceil(sol / ch / 10) * 10);
+  return { eq: h.eq, D, H, rim, outlet: rim ? 'rim seal foam outlet' : 'foam chamber', area: A, rate, cool, lead: burn[0]?.id === h.eq.id, bundName: b.name, mates: burn.filter(t => t.id !== h.eq.id).map(t => t.tag), chambers: ch, perChamber, foam: perChamber * ch, foamMin: rim ? 20 : h.hazard === 'flammable' ? 55 : 30, hoses, hoseMin, bund, bundArea: net, parts, pourers: parts === 1 ? Math.max(2, Math.ceil(per / 9), Math.ceil(net * kb / 225)) : parts * Math.max(2, Math.ceil(partFoam / 500), Math.ceil(4 * Math.sqrt(part) / 18)), bundFoam: partFoam, ring: Math.round(Math.max(rn * ringK * Math.sqrt(NOZZLE_P), shell * cool)), ringNozzles: rn, ringK, near: [] };
 }
-function makeZones(hz: HazardEq[]): FireZone[] {
+function makeZones(p: Project, hz: HazardEq[]): FireZone[] {
   let g = hz.filter(h => h.eq.type !== 'tank').map(h => ({ rect: h.rect, items: [h] }));
   for (;;) { // join the closest neighbours while they are within 15 m and the zone stays below 30 m a side
     let best: [number, number, number] | null = null;
     for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) { const d = gapR(g[i].rect, g[j].rect), u = join(g[i].rect, g[j].rect); if (d < 15 && Math.max(u.x1 - u.x0, u.y1 - u.y0) <= 30 && (!best || d < best[0])) best = [d, i, j]; }
     if (!best) break; const [, i, j] = best; g[i] = { rect: join(g[i].rect, g[j].rect), items: [...g[i].items, ...g[j].items] }; g = g.filter((_, k) => k !== j);
   }
-  const all: Omit<FireZone, 'id' | 'name'>[] = [...g.map(q => ({ ...q, key: q.items.map(h => h.eq.id).sort()[0], spray: q.items.reduce((s, h) => s + (h.spray ? h.flow : 0), 0) })), ...hz.filter(h => h.eq.type === 'tank').map(h => { const t = tankFoam(h); return { rect: t.bund, items: [h], key: h.eq.id, tank: t, spray: t.ring }; })];
+  const all: Omit<FireZone, 'id' | 'name'>[] = [...g.map(q => ({ ...q, key: q.items.map(h => h.eq.id).sort()[0], spray: q.items.reduce((s, h) => s + (h.spray ? h.flow : 0), 0) })), ...hz.filter(h => h.eq.type === 'tank').map(h => { const t = tankFoam(p, h, hz); return { rect: t.mates.length ? cell(t, h.rect) : t.bund, items: [h], key: h.eq.id, tank: t, spray: t.ring }; })];
   const z = all.sort((a, b) => a.rect.x0 - b.rect.x0 || a.rect.y0 - b.rect.y0).map((q, i) => ({ ...q, id: `FZ-${i + 1}`, name: q.items.map(h => h.eq.tag).join(', ') }));
   for (const a of z) if (a.tank) a.tank.near = z.filter(b => b !== a && b.tank && gapR(b.items[0].rect, a.items[0].rect) < Math.max(15, a.tank!.D)).map(b => b.items[0].eq.tag);
   return z;
@@ -135,7 +128,7 @@ const DIESEL_LK = 5.07;
 function design(p: Project): Fire {
   const cfgIn = p.fire ?? {}, cfg = { hours: cfgIn.hours ?? 4, foamPct: cfgIn.foamPct ?? 3 as const, main: cfgIn.main ?? 'buried' as const, storage: cfgIn.storage ?? '2x50' as const, reach: cfgIn.reach ?? 40 };
   const r = resolve(p), majors = r.equipment.filter(e => !isNode(e.type)), issues: Issue[] = [], calcs: CalcSheet[] = [];
-  const hazards = majors.map(e => hazardOf(e, r.lines, cfgIn)), hot = hazards.filter(h => h.hazard !== 'none'), zones = makeZones(hot), pct = cfg.foamPct / 100;
+  const hazards = majors.map(e => hazardOf(e, r.lines, cfgIn, p)), hot = hazards.filter(h => h.hazard !== 'none'), zones = makeZones(p, hot), bundRect = (e: REq) => bundOf(p, e.id)!.rect, pct = cfg.foamPct / 100;
   // Ring main: outside every hazard by the stand-off, and clear of everything else
   const rk = p.rack; let R: Rect = grow({ x0: rk.e0, x1: rk.e1, y0: rk.n - rk.width / 2, y1: rk.n + rk.width / 2 }, 5);
   for (const h of hazards) R = join(R, grow(h.eq.type === 'tank' ? bundRect(h.eq) : h.rect, h.hazard === 'none' ? 6 : h.eq.type === 'tank' ? 10 : STANDOFF)); for (const z of zones) R = join(R, grow(z.items.map(i => i.rect).reduce(join), STANDOFF));
@@ -171,8 +164,8 @@ function design(p: Project): Fire {
     if (!z.tank) add(z.id, `Fire in ${z.id}: ${z.name}`, [...(dv ? [{ name: 'Water spray, whole zone', water: dv.flow, min: T, need: dv.need, at: dv.tag }] : []), ...m.map(q => ({ name: `Monitor ${q.tag}`, water: MONITOR, min: T, need: RESIDUAL, at: q.tag })), hose()], z.spray ? 'All spray in the zone, two monitors and one hydrant together' : 'Three monitors and one hydrant together');
     else {
       const t = z.tank, cool: Part[] = [{ name: `Shell cooling, ${t.eq.tag}`, water: t.ring, min: T, need: dv!.need, at: dv!.tag }, ...t.near.map(n => { const o = deluges.find(d => d.zone.tank?.eq.tag === n)!; return { name: `Exposure cooling, ${n}, half ring`, water: o.flow / 2, min: T, need: o.need, at: o.tag }; })], up = 3.5 + t.H * 0.0981 + 2.5;
-      add(z.id, `Tank fire: ${t.eq.tag}`, [foamPart(`${t.chambers} foam chamber${t.chambers > 1 ? 's' : ''}`, t.foam, t.foamMin, up), foamPart(`${t.hoses} foam hose${t.hoses > 1 ? 's' : ''}`, t.hoses * 189, t.hoseMin, 6), ...cool, hose()], 'Foam on the full liquid surface, supplementary foam hoses, shell cooling and one hydrant');
-      add(`${z.id}B`, `Bund fire: ${t.eq.tag}`, [foamPart(`${t.pourers} bund foam pourers`, t.bundFoam, 30, 5.5), foamPart(`${t.hoses} foam hose${t.hoses > 1 ? 's' : ''}`, t.hoses * 189, t.hoseMin, 6), ...cool, hose()], 'Foam over the bund floor, shell cooling and one hydrant');
+      add(z.id, `${t.rim ? 'Rim seal fire' : 'Tank fire'}: ${t.eq.tag}`, [foamPart(`${t.chambers} ${t.outlet}${t.chambers > 1 ? 's' : ''}`, t.foam, t.foamMin, up), foamPart(`${t.hoses} foam hose${t.hoses > 1 ? 's' : ''}`, t.hoses * 189, t.hoseMin, 6), ...cool, hose()], `Foam on the ${t.rim ? 'rim seal' : 'full liquid surface'}, supplementary foam hoses, shell cooling and one hydrant`);
+      if (t.lead) add(`${z.id}B`, `Bund fire: ${[t.eq.tag, ...t.mates].join(', ')}`, [foamPart(t.parts > 1 ? `${t.pourers / t.parts} bund foam pourers, one of ${t.parts} compartments` : `${t.pourers} bund foam pourers`, t.bundFoam, 30, 5.5), foamPart(`${t.hoses} foam hose${t.hoses > 1 ? 's' : ''}`, t.hoses * 189, t.hoseMin, 6), ...cool, ...t.mates.filter(n => !t.near.includes(n)).map(n => { const o = deluges.find(d => d.zone.tank?.eq.tag === n)!; return { name: `Shell cooling, ${n}`, water: o.flow, min: T, need: o.need, at: o.tag }; }), hose()], `Foam over ${t.parts > 1 ? 'one compartment of the bund' : 'the bund floor'}, shell cooling and one hydrant`);
     }
   }
   for (const b of [ph, ...extra].filter(q => q.flow)) { const c = SPRINKLER[BUILDING[b.use].cls!]; add(b.id, `Fire in ${b.name.toLowerCase()}`, [{ name: `${b.design} sprinklers, ${c.name.toLowerCase()}`, water: b.flow!, min: c.min, need: b.headP! + b.H * 0.0981 + 1.5, at: b.id }, { name: 'Hose allowance', water: c.hose, min: c.min, need: RESIDUAL, at: 'hose' }], `${c.dens} L/min.m2 over ${f(Math.min(b.L * b.W, c.area))} m2`); }
@@ -224,7 +217,7 @@ function design(p: Project): Fire {
 
   // ---- Coverage checks
   for (const h of hot) {
-    const m = mons.filter(i => i.targets.includes(h.eq.tag)), hy = hyd.filter(i => gapP(h.rect, i.e, i.n) <= 60), ex = items.filter(i => (i.kind === 'powder' || i.kind === 'wheeled') && gapP(h.rect, i.e, i.n) <= 15);
+    const m = mons.filter(i => i.targets.includes(h.eq.tag)), hy = hyd.filter(i => gapP(h.rect, i.e, i.n) <= 60), ex = items.filter(i => (i.kind === 'powder' || i.kind === 'wheeled') && gapP(h.eq.type === 'tank' ? bundRect(h.eq) : h.rect, i.e, i.n) <= 15);
     if (m.length < 2) issues.push({ level: 'warning', subject: h.eq.tag, text: `Reached by ${m.length} monitor${m.length === 1 ? '' : 's'}; two are wanted` });
     if (hy.length < 2) issues.push({ level: 'warning', subject: h.eq.tag, text: `${hy.length} hydrant${hy.length === 1 ? '' : 's'} within 60 m; two are wanted` });
     if (!ex.length) issues.push({ level: 'warning', subject: h.eq.tag, text: 'No powder extinguisher within 15 m' });
@@ -240,9 +233,11 @@ function design(p: Project): Fire {
 
 /** First layout of hydrants, monitors, extinguishers and detectors */
 export function autoItems(p: Project, hazards: HazardEq[], zones: FireZone[], R: Rect, P: number, reach: number, rooms: Room[]): FireItem[] {
-  const o: FireItem[] = [], rk = p.rack, hw2 = rk.width / 2, hot = hazards.filter(h => h.hazard !== 'none'), n: Record<string, number> = {}, put = (kind: FireKind, e: number, y: number) => { n[kind] = (n[kind] ?? 0) + 1; o.push({ id: `${kind}${n[kind]}`, kind, e: r1(e), n: r1(y) }); };
+  const bundRect = (e: REq) => bundOf(p, e.id)!.rect, o: FireItem[] = [], rk = p.rack, hw2 = rk.width / 2, hot = hazards.filter(h => h.hazard !== 'none'), n: Record<string, number> = {}, put = (kind: FireKind, e: number, y: number) => { n[kind] = (n[kind] ?? 0) + 1; o.push({ id: `${kind}${n[kind]}`, kind, e: r1(e), n: r1(y) }); };
   const clearRack = (q: [number, number]) => Math.abs(q[1] - rk.n) > hw2 + 1.5 || q[0] < rk.e0 - 2.5 || q[0] > rk.e1 + 2.5;
-  const nh = Math.max(4, Math.ceil(P / SPACING)); for (let i = 0; i < nh; i++) { let s = (i + 0.35) * P / nh, q = inward(R, onRing(R, s), 1.5); for (let k = 0; k < 12 && !clearRack(q); k++) { s += 1; q = inward(R, onRing(R, s), 1.5); } put('hydrant', ...q); }
+  const nh = Math.max(4, Math.ceil(P / rule(p, 'fire.space'))); for (let i = 0; i < nh; i++) { let s = (i + 0.35) * P / nh, q = inward(R, onRing(R, s), 1.5); for (let k = 0; k < 12 && !clearRack(q); k++) { s += 1; q = inward(R, onRing(R, s), 1.5); } put('hydrant', ...q); }
+  // Extra hydrants on branches for equipment in the middle of a wide plot
+  const reach2 = (h: HazardEq) => o.filter(i => i.kind === 'hydrant' && gapP(h.rect, i.e, i.n) <= 58).length; for (let k = 0; k < 12; k++) { const far = hot.filter(h => reach2(h) < 2); if (!far.length) break; let best: [number, number] | null = null, bv = 0; for (let e = R.x0 + 6; e < R.x1 - 6; e += 3) for (let y = R.y0 + 6; y < R.y1 - 6; y += 3) { if (!clearRack([e, y]) || o.some(i => Math.hypot(i.e - e, i.n - y) < 12) || !hazards.every(h => gapP(h.eq.type === 'tank' ? bundRect(h.eq) : h.rect, e, y) >= (h.eq.type === 'tank' ? 1.5 : h.hazard === 'none' ? 2.5 : 15) && (h.eq.type !== 'tank' || gapP(h.rect, e, y) >= 15))) continue; const v = far.filter(h => gapP(h.rect, e, y) <= 58).length - nearestS(R, e, y).len / 1000; if (v > bv) { bv = v; best = [e, y]; } } if (!best || bv < 0.5) break; put('hydrant', ...best); }
   // Monitors: greedy cover, two per target from directions at least 45 degrees apart
   const cand: { at: [number, number]; pen: number }[] = []; for (let s = 0; s < P; s += 4) { const q = inward(R, onRing(R, s), 1.5); if (clearRack(q) && o.every(h => Math.hypot(h.e - q[0], h.n - q[1]) > 3)) cand.push({ at: q, pen: 0 }); }
   for (let e = R.x0 + 8; e < R.x1 - 4; e += 6) for (let y = R.y0 + 8; y < R.y1 - 4; y += 6) if (clearRack([e, y]) && hazards.every(h => gapP(h.eq.type === 'tank' ? bundRect(h.eq) : h.rect, e, y) >= (h.hazard === 'none' ? 2.5 : 15))) cand.push({ at: [e, y], pen: 0.6 });
@@ -256,7 +251,7 @@ export function autoItems(p: Project, hazards: HazardEq[], zones: FireZone[], R:
   // Hose reels and extinguishers beside the rack columns, or next to the equipment where the rack is too far
   const open = (e: number, y: number, g = 0.8) => hazards.every(h => gapP(h.eq.type === 'tank' ? bundRect(h.eq) : h.rect, e, y) >= g), cols: [number, number][] = []; for (let e = rk.e0; e <= rk.e1 + 0.01; e += 6) for (const s of [-1, 1]) if (open(e, rk.n + s * (hw2 + 0.9))) cols.push([e, rk.n + s * (hw2 + 0.9)]);
   const wide = (h: HazardEq) => h.eq.type === 'tank' ? bundRect(h.eq) : h.rect, corners = (h: HazardEq, g: number) => { const w = grow(wide(h), h.eq.type === 'tank' ? 1.5 : g); return ([[w.x0, w.y0], [w.x1, w.y0], [w.x0, w.y1], [w.x1, w.y1]] as [number, number][]).filter(q => open(...q) && Math.abs(q[1] - rk.n) > hw2 + 0.5); };
-  const cover = (kind: FireKind, targets: HazardEq[], range: number, pts: [number, number][]) => { let left = [...targets]; const pool = [...pts]; while (left.length && pool.length) { const c = pool.map(q => ({ q, v: left.filter(h => gapP(h.rect, ...q) <= range).length, d: left.reduce((s, h) => s + gapP(h.rect, ...q), 0) })).sort((a, b) => b.v - a.v || a.d - b.d)[0]; if (!c.v) break; put(kind, ...c.q); left = left.filter(h => gapP(h.rect, ...c.q) > range); pool.splice(pool.indexOf(c.q), 1); } };
+  const cover = (kind: FireKind, targets: HazardEq[], range: number, pts: [number, number][]) => { const from = (h: HazardEq) => kind === 'powder' ? wide(h) : h.rect; let left = [...targets]; const pool = [...pts]; while (left.length && pool.length) { const c = pool.map(q => ({ q, v: left.filter(h => gapP(from(h), ...q) <= range).length, d: left.reduce((s, h) => s + gapP(from(h), ...q), 0) })).sort((a, b) => b.v - a.v || a.d - b.d)[0]; if (!c.v) break; put(kind, ...c.q); left = left.filter(h => gapP(from(h), ...c.q) > range); pool.splice(pool.indexOf(c.q), 1); } };
   cover('hose_reel', hot.length ? hot : hazards, 28, cols); cover('powder', hot, 14, [...cols.map(([e, y]) => [e + 1.2, y] as [number, number]), ...hazards.flatMap(h => corners(h, 2.5))]); cover('powder', hazards.filter(h => h.hazard === 'none' && !o.some(i => i.kind === 'powder' && gapP(h.rect, i.e, i.n) <= 23)), 22, cols.map(([e, y]) => [e + 1.2, y] as [number, number]));
   for (const z of zones) { const h = z.items.find(q => ['pump', 'compressor', 'heater', 'tank'].includes(q.eq.type)); if (h) { const c = corners(h, 4)[0]; if (c) put('wheeled', ...c); } }
   // Detection
@@ -284,7 +279,7 @@ const row = (label: string, value: string | number, unit = '', note = '') => ({ 
 function calcSheets(x: Fire): CalcSheet[] {
   const o: CalcSheet[] = [], add = (subject: string, title: string, ref: string, rows: CalcSheet['rows'], result: string) => o.push({ id: `FIRE-${o.length + 1}`, subject, title, ref, rows, result }), { ring: g, station: s } = x;
   for (const h of x.hazards.filter(q => q.spray)) add(h.eq.fullTag, 'Water spray', 'NFPA 15, API 2030', [row('Protected area', h.area, 'm2', h.sprayBasis), row('Rate', h.rate, 'L/min.m2'), row('Minimum flow', h.area * h.rate, 'L/min'), row('Nozzles', h.nozzles, '', `K ${h.K} at ${NOZZLE_P} bar`)], `${h.nozzles} nozzles, ${f(h.flow)} L/min`);
-  for (const z of x.zones.filter(q => q.tank)) { const t = z.tank!; add(t.eq.tag, 'Tank foam and cooling', 'NFPA 11 fixed-roof tanks; API 2030 cooling', [row('Diameter', t.D, 'm'), row('Liquid surface', Math.PI * t.D ** 2 / 4, 'm2'), row('Foam solution rate', RATE.foamTank, 'L/min.m2'), row('Foam chambers', t.chambers, '', `${t.perChamber} L/min each; two at least above 12 m diameter`), row('Application time', t.foamMin, 'min'), row('Supplementary hoses', `${t.hoses} x 189`, 'L/min', `${t.hoseMin} min`), row('Bund area less tank', t.bundArea, 'm2'), row('Bund foam pourers', t.pourers, '', `${t.bundFoam} L/min in total for 30 min`), row('Shell area', Math.PI * t.D * t.H, 'm2'), row('Shell cooling', t.ring, 'L/min', `${t.ringNozzles} nozzles K ${t.ringK}`)], `${f(t.foam)} L/min foam solution to the tank, ${f(t.ring)} L/min cooling`); }
+  for (const z of x.zones.filter(q => q.tank)) { const t = z.tank!; add(t.eq.tag, 'Tank foam and cooling', `NFPA 11 ${t.rim ? 'rim seals of floating roofs' : 'fixed-roof tanks'}; API 2030 cooling`, [row('Diameter', t.D, 'm'), t.rim ? row('Rim seal area', t.area, 'm2', `Foam dam ${DAM} m from the shell`) : row('Liquid surface', t.area, 'm2'), row('Foam solution rate', t.rate, 'L/min.m2'), row(t.rim ? 'Rim seal foam outlets' : 'Foam chambers', t.chambers, '', t.rim ? `${t.perChamber} L/min each, round the shell` : `${t.perChamber} L/min each; two at least above 12 m diameter`), row('Application time', t.foamMin, 'min'), row('Supplementary hoses', `${t.hoses} x 189`, 'L/min', `${t.hoseMin} min`), row('Bund area less tanks', t.bundArea, 'm2', t.parts > 1 ? `${t.parts} compartments, divided by walls 0.5 m high` : ''), row('Bund foam pourers', t.pourers, '', `${t.bundFoam} L/min ${t.parts > 1 ? 'in one compartment' : 'in total'} for 30 min`), row('Shell area', Math.PI * t.D * t.H, 'm2'), row('Shell cooling', t.ring, 'L/min', `${t.ringNozzles} nozzles K ${t.ringK}`)], `${f(t.foam)} L/min foam solution to the tank, ${f(t.ring)} L/min cooling`); }
   for (const b of x.rooms.filter(q => q.flow)) { const c = SPRINKLER[BUILDING[b.use].cls!]; add(b.name, 'Sprinklers', 'NFPA 13 density / area', [row('Class', c.name), row('Floor area', b.L * b.W, 'm2'), row('Density', c.dens, 'L/min.m2'), row('Operating area', Math.min(b.L * b.W, c.area), 'm2'), row('Heads installed', b.heads!, '', `K ${c.K}, ${c.cover} m2 each at most`), row('Heads operating', b.design!), row('Flow per head', b.headFlow!, 'L/min'), row('Pressure at the last head', b.headP!, 'bar')], `${f(b.flow!)} L/min including 10 % for imbalance`); }
   add('Demand', 'Governing fire', 'One major fire at a time', x.scenarios.map(q => row(q.name, q.flow, 'L/min', `${f(q.volume)} m3${q.concentrate ? `, ${f(q.concentrate)} L concentrate` : ''}`)), `Flow: ${x.govern.name}, ${f(x.govern.flow)} L/min. Volume: ${x.largest.name}, ${f(x.largest.volume)} m3`);
   add('Ring main', 'Network calculation', `Hazen-Williams, C ${g.C}, looped network`, [row('Length', g.length, 'm'), ...g.tried.map(t => row(`NPS ${npsLabel(t.nps)}: loss to the worst user`, t.normal, 'bar', `${f(t.cut)} bar with one section shut, ${f(t.v)} m/s`)), row('Limits', '1.0 / 2.5', 'bar', 'Normal / one section shut; 3.5 m/s'), row('Worst section to lose', g.cut || '-')], `NPS ${npsLabel(g.nps)}`);

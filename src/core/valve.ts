@@ -24,7 +24,7 @@ export interface Tools {
 }
 interface End { p: number | null; z: number; by: string; lines: RLine[]; drop: number; pump?: REq; suction?: number }
 export const DROP: Record<string, number> = { hx: 0.5, aircooler: 0.5, heater: 1, filter: 1, reactor: 0.5 };
-const side = (s: string) => s.slice(0, 2), lowLevel = (e: REq) => e.type === 'tank' ? e.el + 1 : e.type === 'vessel_h' ? e.el + e.dims.h0 + 0.2 * e.dims.D : e.el + (e.dims.h0 ?? 1) + 0.3;
+const side = (s: string) => s.slice(0, 2), lowLevel = (e: REq) => e.type === 'tank' ? e.el + (e.dims.hmin ?? 1) : e.type === 'vessel_h' ? e.el + e.dims.h0 + 0.2 * e.dims.D : e.el + (e.dims.h0 ?? 1) + 0.3;
 const nozZ = (e: REq, l: RLine) => e.nozzles.find(n => n.line === l.id)?.pos[2] ?? e.el;
 const through = (e: REq, port: string) => ['hx', 'aircooler', 'heater', 'filter', 'tee'].includes(e.type) || e.type === 'reactor' && port.startsWith('j');
 /** Follow the pipe from the valve to the first place with a set pressure */

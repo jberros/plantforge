@@ -2,13 +2,13 @@
 
 Model-driven engineering documents for Oil & Gas, Petrochemical and Chemical projects.
 
-Draw a process flow diagram, enter the streams, and the app issues the rest: P&IDs, plot plan, 3D model with routed pipes, isometrics, fire protection design, hazardous area drawings, datasheets, specifications, requisitions, lists, HAZOP worksheet and document register. It covers Concept, FEED, EPC and EPCm phases.
+Draw a process flow diagram, enter the streams, and the app issues the rest: P&IDs, plot plan, 3D model with routed pipes, isometrics, tank farm and fire protection design, hazardous area drawings, datasheets, specifications, requisitions, lists, HAZOP worksheet and document register. It covers the concept, APS, APD, FEED, EPC and EPCm phases, with a review and approval at the end of each.
 
 > **Preliminary engineering tool.** Results use simplified methods and assumed values. A qualified engineer must check every output before it is used for design, purchase or construction.
 
 ## Try it on Windows or Linux
 
-Nothing to install. The whole app is one file, `PlantForge.html`: double-click it and it opens in Edge, Chrome or Firefox. It works offline. Projects stay in that browser; use **Project > Save project file** to keep a copy.
+Nothing to install. The whole app is one file, `PlantForge.html`: double-click it and it opens in Edge or Chrome. It works offline. Projects stay in that browser; use **Project > Save project file** to keep a copy.
 
 To build the file yourself, run `npm install`, then `npm run build:single`, and open `dist-single/index.html`. Every push is tested on Windows with Edge and on Linux with Chrome: `node scripts/smoke.mjs msedge` runs the same check on your PC.
 
@@ -28,15 +28,18 @@ The app has no server. Projects are kept in the browser and can be saved as a JS
 
 ## First steps
 
-1. Open **Project** and pick a sample: wellstream separation, benzene / toluene splitter, or sodium acetate reaction.
+1. Open **Project** and pick a sample: wellstream separation, benzene / toluene splitter, sodium acetate reaction, or a crude and product tank farm.
 2. On **PFD**, select an item to edit it. Use **Add equipment** and **Connect** to extend the unit.
 3. Set flows and conditions on **Streams**, or import a CSV from your simulator.
 4. On **P&ID**, tap a valve or instrument to edit it, drag it to move it, or add one from the list.
 5. On **Relief**, review the cases for each valve, exclude one with a reason, or add a load from another study.
-6. On **Fire**, review the design fires, set hazards and water spray, and move hydrants, monitors and detectors on the layout.
-7. On **Hazardous areas**, tap the plan to see the zone at a point, and enter your own distances.
-8. Look at **Checks** for mass balance, sizing, rating, pump suction, control valves, relief, fire, hazardous areas, layout and clash problems.
-9. Use **Project > Download all documents** to get the full package for the phase as one zip.
+6. On **Tanks**, choose the roof of each tank, drag tanks on the layout, and set bunds and spacing.
+7. On **Fire**, review the design fires, set hazards and water spray, and move hydrants, monitors and detectors on the layout.
+8. On **Hazardous areas**, tap the plan to see the zone at a point, and enter your own distances.
+9. On **Isometrics**, type a new length, move a valve, push a pipe aside or correct the material list.
+10. Look at **Checks** for mass balance, sizing, rating, pump suction, control valves, relief, fire, tank spacing, hazardous areas, layout and clash problems.
+11. On **Reviews**, issue the documents, record the client's comments and the approval, and start the next phase.
+12. Use **Project > Download all documents** to get the full package for the phase as one zip.
 
 ## What it issues
 
@@ -44,12 +47,29 @@ The app has no server. Projects are kept in the browser and can be saved as a JS
 | --- | --- |
 | PFD, P&ID, plot plan, single-line diagram, pump and system curves | PDF, DXF, SVG |
 | Fire protection layout, detection layout, P&IDs for fire water and foam | PDF, DXF, SVG |
+| Tank farm layout, general arrangement of each tank | PDF, DXF, SVG |
 | Hazardous area plan and sections | PDF, DXF, SVG |
 | Isometrics | PDF, DXF, SVG, PCF |
 | 3D model | GLB |
 | Datasheets, specifications, requisitions, lists, calculations, registers | PDF, Word, Excel, CSV |
 
 The [plan](docs/PLAN.md) has the full deliverables matrix, methods, architecture, roadmap and current limits.
+
+## Tank farms
+
+Tanks have a fixed cone roof unless you choose an internal or external floating roof. The roof carries through to the vents, shell nozzles, foam, hazardous zones, drawings, datasheet and 3D model. The app sizes the shell courses, groups tanks into bunds, sizes each bund for 110 % of its largest tank, and checks distances between shells, to the property line and to buildings.
+
+## Fine tuning isometrics and material
+
+On an isometric, type a new length and the rest of the pipe follows, or move part of a pipe sideways. Give a valve an exact place, change a quantity, add an item, or write a note. Changes go into the 3D model, clash check, take-off, requisition and piping file, and are marked on the drawing. If equipment moves later, the hand route is pulled along to the new nozzle.
+
+## Company rules
+
+Spacing, bund, fire water, foam and hazardous area values start from public standards. On **Design basis** you can type your own and save them as a separate rules file to load into other projects. Keep that file, and any project file or document made with it, out of public places. Git ignores `*.rules.json` in this repository.
+
+## Reviews and phases
+
+Each phase has its own document list, which you can change. Issuing documents for a review records the design at that moment, so the app can list every size, position and quantity that changed since. The final review records who approved the phase. Starting the next phase moves the issued documents to their next revision.
 
 ## Fire protection
 
@@ -58,7 +78,7 @@ The app reads which equipment holds flammable material from the stream compositi
 - water storage, electric and diesel fire pumps, jockey pump, looped ring main with sectional valves
 - hydrants, water and foam monitors, hose reels, extinguishers
 - water spray with deluge valves and nozzles, sprinklers and inert gas for buildings
-- foam concentrate storage, proportioner, tank foam chambers, bund pourers, foam hoses
+- foam concentrate storage, proportioner, foam chambers or rim seal outlets on tanks, bund pourers, foam hoses
 - flame and gas detectors, call points, sirens, cause and effect chart
 - fireproofing of steel
 
@@ -79,8 +99,8 @@ Download the current table from **Streams** for the layout. Required columns are
 ## Code map
 
 ```
-src/core      model, sizing, P&ID rules, relief, pipe routing, pump hydraulics, control valves, fire protection, hazardous areas, checks (no interface code)
-src/drawings  PFD, P&ID, plot plan, isometric, single-line, pump curve, fire protection, hazardous areas; SVG and DXF output
+src/core      model, sizing, P&ID rules, relief, pipe routing, pump hydraulics, control valves, tank farm, fire protection, hazardous areas, isometric edits, reviews, company rules, checks (no interface code)
+src/drawings  PFD, P&ID, plot plan, isometric, single-line, pump curve, tanks, fire protection, hazardous areas; SVG and DXF output
 src/docs      lists, datasheets, specifications, requisitions, register
 src/export    PDF, Word, Excel and package writers
 src/three     3D model and GLB

@@ -1,7 +1,7 @@
 /** One P&ID sheet per equipment item, with its lines, valves, instruments and control signals. */
 import type { Instrument, Line, LineItem, Project } from '../core/types';
 import { isNode } from '../core/types';
-import { CATALOG, port } from '../core/catalog';
+import { CATALOG, portAt } from '../core/catalog';
 import { resolve, type REq, type RLine } from '../core/resolve';
 import { fluid, npsLabel } from '../core/data';
 import { pumpItems } from '../core/piping';
@@ -20,7 +20,7 @@ interface Lane { line: RLine; side: 'L' | 'R'; y: number; px: number; py: number
 
 /** Equipment sheet that shows a tee and its branches */
 export function teeOwner(p: Project, tee: string): string | undefined {
-  const l = p.lines.find(x => x.to.eq === tee) ?? p.lines.find(x => x.from.eq === tee); if (!l) return;
+  const major = (id: string) => { const e = p.equipment.find(q => q.id === id); return !!e && !isNode(e.type); }, l = p.lines.find(x => x.to.eq === tee && major(x.from.eq)) ?? p.lines.find(x => x.from.eq === tee && major(x.to.eq)); if (!l) return;
   return l.to.eq === tee ? l.from.eq : l.to.eq;
 }
 
@@ -46,9 +46,11 @@ export function pid(p: Project, id: string): Sheet {
     return slots;
   };
   const mk = (l: RLine, inc: boolean): Lane => {
-    const pt = port(e.type, inc ? l.to.port : l.from.port), o = others(l, inc), side = pt.dir === 'L' ? 'L' : pt.dir === 'R' ? 'R' : inc ? 'L' : 'R';
+    const pt = portAt(e, inc ? l.to.port : l.from.port), o = others(l, inc), side = pt.dir === 'L' ? 'L' : pt.dir === 'R' ? 'R' : inc ? 'L' : 'R';
     const owned = o.type === 'tee' && teeOwner(p, o.id) === e.id;
-    const lane: Lane = { line: l, side, y: 0, px: cx + pt.x * k, py: cy + pt.y * k, dir: pt.dir, incoming: inc, slots: slotsFor(l, inc, (isNode(o.type) && o.type !== 'tee') || owned), both: (isNode(o.type) && o.type !== 'tee') || owned, end: connector(o), link: linkOf(o), branches: [] };
+    // A line to a tee shows both ends here, unless the sheet that owns the tee draws it as a branch
+    const own = o.type === 'tee' ? teeOwner(p, o.id) : undefined, both = o.type === 'tee' ? owned || p.lines.some(x => x.to.eq === o.id && x.from.eq === own) !== inc : isNode(o.type);
+    const lane: Lane = { line: l, side, y: 0, px: cx + pt.x * k, py: cy + pt.y * k, dir: pt.dir, incoming: inc, slots: slotsFor(l, inc, both), both, end: connector(o), link: linkOf(o), branches: [] };
     if (e.type === 'pump' && e.spared) { // place for the tee to the standby pump, next to this pump's own items
       const own = new Set(pumpItems(l, inc ? 'to' : 'from').map(i => i.id)), at = inc ? lane.slots.findIndex(s => s.item && own.has(s.item.id)) : lane.slots.findLastIndex(s => s.item && own.has(s.item.id)) + 1; lane.slots.splice(at < 0 ? lane.slots.length : at, 0, { insts: [], tee: true });
     }
@@ -130,7 +132,7 @@ export function pid(p: Project, id: string): Sheet {
       l.branches.forEach((b, i) => { b.y = l.y + i * GAP; if (i) pen.line(xt, l.y, xt, b.y, ly); drawLane(b, xt, b.y, x1); flat.push(b); });
     } else drawLane(l, start, l.y, x1);
   }
-  drawEquipment(pen.at(cx, cy, k), e.type); hits.push({ k: 'eq', id, x: cx, y: cy, r: Math.min(hw, hh) });
+  drawEquipment(pen.at(cx, cy, k), e.type, '', e.dims.roof); hits.push({ k: 'eq', id, x: cx, y: cy, r: Math.min(hw, hh) });
 
   // Instruments on the equipment, grouped by loop
   const groups = [...new Map(p.instruments.filter(i => i.on.kind === 'eq' && i.on.id === id).map(i => [i.loop, 0])).keys()].map(lp => p.instruments.filter(i => i.loop === lp && i.on.kind === 'eq' && i.on.id === id));

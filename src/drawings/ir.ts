@@ -11,6 +11,7 @@ export type Hit =
   | { k: 'item'; id: string; line: string; tag: string; x: number; y: number; r: number }
   | { k: 'inst'; id: string; tag: string; x: number; y: number; r: number }
   | { k: 'gap'; line: string; before?: string; side: 'from' | 'to'; x: number; y: number; r: number }
+  | { k: 'seg'; id: string; x: number; y: number; r: number }
   | { k: 'eq'; id: string; x: number; y: number; r: number }
   | { k: 'link'; id: string; x: number; y: number; r: number }
   | { k: 'fire'; id: string; tag: string; x: number; y: number; r: number };

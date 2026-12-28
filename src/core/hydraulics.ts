@@ -22,7 +22,7 @@ function vapourPressure(l: RLine, src: REq | undefined, pAbs: number): { p: numb
   return { p: Math.min(pAbs, 0.7), why: 'Assumed 0.7 bar(a) for stabilised hydrocarbon' };
 }
 /** Lowest working level above grade, m */
-const lowLevel = (e: REq) => e.type === 'tank' ? e.el + 1 : e.type === 'vessel_h' ? e.el + e.dims.h0 + 0.2 * e.dims.D : e.el + e.dims.h0 + 0.3;
+const lowLevel = (e: REq) => e.type === 'tank' ? e.el + (e.dims.hmin ?? 1) : e.type === 'vessel_h' ? e.el + e.dims.h0 + 0.2 * e.dims.D : e.el + e.dims.h0 + 0.3;
 
 export interface PumpHyd {
   pump: REq; npsha: number; npshr: number; ok: boolean; level: number; centre: number; pSrc: number; pv: number; sucLoss: number; suctionP: number;

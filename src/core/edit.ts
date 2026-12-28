@@ -7,6 +7,10 @@ import { spareOffset } from './piping';
 import { relief } from './relief';
 import { applyRules } from './rules';
 import { cleanFire } from './fireedit';
+import { cleanFarm } from './farmedit';
+import { cleanIso } from './isoedit';
+import { PHASES, cleanReviews } from './review';
+import { cleanRules } from './ruleset';
 import { RADII } from './hac';
 
 export type Result = { ok: true; project: Project; id?: string } | { ok: false; error: string };
@@ -54,16 +58,18 @@ export function removeEquipment(p: Project, id: string): Project {
   const lines = p.lines.filter(l => l.from.eq !== id && l.to.eq !== id), keep = new Set(lines.map(l => l.id));
   return relink({ ...p, equipment: p.equipment.filter(e => e.id !== id), lines, instruments: p.instruments.filter(i => i.on.kind === 'eq' ? i.on.id !== id : keep.has(i.on.id)) });
 }
-export const removeLine = (p: Project, id: string) => relink({ ...p, lines: p.lines.filter(l => l.id !== id), instruments: p.instruments.filter(i => !(i.on.kind === 'line' && i.on.id === id)) });
+export const removeLine = (p: Project, id: string) => relink({ ...p, iso: p.iso && Object.fromEntries(Object.entries(p.iso).filter(([k]) => k.split('~')[0] !== id)), lines: p.lines.filter(l => l.id !== id), instruments: p.instruments.filter(i => !(i.on.kind === 'line' && i.on.id === id)) });
 export const moveEquipment = (p: Project, id: string, x: number, y: number) => touch({ ...p, equipment: p.equipment.map(e => e.id === id ? { ...e, x, y } : e) });
 
 export function patchEquipment(p: Project, id: string, o: Partial<Equipment>): Result {
   if (o.tag !== undefined) { const t = o.tag.trim(); if (!/^[A-Za-z0-9][\w./-]{0,19}$/.test(t)) return { ok: false, error: 'Use letters, digits and - . / for a tag, 20 characters at most.' }; if (p.equipment.some(e => e.id !== id && e.tag === t)) return { ok: false, error: `${t} is already used.` }; o = { ...o, tag: t }; }
   const old = p.equipment.find(e => e.id === id); let docs = p.docs;
-  if (old && o.tag && o.tag !== old.tag) { docs = Object.fromEntries(Object.entries(docs).map(([k, v]) => [['PID', 'DS', 'HYD'].includes(k.split(':')[0]) && k.split(':')[1] === old.tag ? `${k.split(':')[0]}:${o.tag}` : k, v])); }
+  if (old && o.tag && o.tag !== old.tag) { docs = Object.fromEntries(Object.entries(docs).map(([k, v]) => [['PID', 'DS', 'HYD', 'TKG'].includes(k.split(':')[0]) && k.split(':')[1] === old.tag ? `${k.split(':')[0]}:${o.tag}` : k, v])); }
   if (['e', 'n', 'el', 'rot'].some(k => k in o)) o = { ...o, autoPos: false };
   const q = { ...p, docs, equipment: p.equipment.map(e => e.id === id ? { ...e, ...o } : e) };
-  return { ok: true, project: 'tag' in o || 'spared' in o ? relink(q) : touch(settle(q)) };
+  const roof = !!o.params && old?.type === 'tank' && (o.params.roof ?? 0) !== (old.params.roof ?? 0);
+  if (roof && o.params!.roof) q.instruments = q.instruments.filter(i => !(i.on.id === id && (i.fn === 'PVRV' || i.fn === 'ERV')));
+  return { ok: true, project: 'tag' in o || 'spared' in o || roof ? relink(q) : touch(settle(q)) };
 }
 export function patchLine(p: Project, id: string, o: Partial<Line>): Project { const q = { ...p, lines: p.lines.map(l => l.id === id ? { ...l, ...o } : l) }; return 'fluid' in o ? relink(q) : touch(q); }
 export const patchStream = (p: Project, id: string, o: Partial<Stream>) => touch(settle({ ...p, lines: p.lines.map(l => l.id === id ? { ...l, stream: { ...l.stream, ...o } } : l) }));
@@ -120,6 +126,7 @@ function cleanHac(c: unknown): Project['hac'] {
   const r = Object.entries(x.radii ?? {}).filter(([k, v]) => k in RADII && (Array.isArray(RADII[k as 'pump']) ? Array.isArray(v) && v.length === 3 && v.every(ok) : ok(v))); if (r.length) o.radii = Object.fromEntries(r);
   const m = Object.entries(x.mag ?? {}).filter(q => [0, 1, 2].includes(q[1] as number)); if (m.length) o.mag = Object.fromEntries(m) as Record<string, 0>; return Object.keys(o).length ? o : undefined;
 }
+const cleanScope = (x: unknown): Project['scope'] => { if (!x || typeof x !== 'object') return undefined; const s = (v: unknown) => Array.isArray(v) ? v.filter(q => typeof q === 'string') : [], o = Object.entries(x).filter(([k, v]) => v && PHASES.some(q => q.id === k)).map(([k, v]) => [k, { add: s(v.add), drop: s(v.drop) }]); return o.length ? Object.fromEntries(o) : undefined; };
 /** Accepts only a file with the shape this app writes */
 export function parseProject(text: string): Result {
   let d: unknown; try { d = JSON.parse(text); } catch { return { ok: false, error: 'This file is not valid JSON.' }; }
@@ -128,7 +135,7 @@ export function parseProject(text: string): Result {
   const ids = new Set(p.equipment.map(e => e.id));
   if (p.equipment.some(e => !CATALOG[e.type] || typeof e.tag !== 'string' || typeof e.material !== 'string' || ![e.x, e.y, e.e, e.n, e.el].every(Number.isFinite) || !e.params)) return { ok: false, error: 'An equipment record in this file is damaged.' };
   if (p.lines.some(l => !ids.has(l.from?.eq) || !ids.has(l.to?.eq) || !l.stream?.comp || !Array.isArray(l.items) || !Number.isFinite(l.stream.flow))) return { ok: false, error: 'A line record in this file is damaged.' };
-  const q = { ...p, docs: p.docs ?? {}, fire: cleanFire(p.fire), hac: cleanHac(p.hac) };
+  const q = { ...p, docs: p.docs ?? {}, fire: cleanFire(p.fire), hac: cleanHac(p.hac), farm: cleanFarm(p.farm), rules: cleanRules(p.rules), iso: cleanIso(p.iso), reviews: cleanReviews(p.reviews), scope: cleanScope(p.scope), phase: PHASES.some(x => x.id === p.phase) ? p.phase : 'FEED' as const };
   // Files from before version 0.2 have no thermal, compressor or tank relief devices
   return { ok: true, project: !q.rulesLocked && relief(q).missing.length ? applyRules(q) : q };
 }

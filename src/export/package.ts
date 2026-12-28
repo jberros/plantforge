@@ -26,7 +26,7 @@ export async function render(p: Project, key: string, f: Format): Promise<Uint8A
   if (f === 'docx') return new Uint8Array(await (await import('./docx')).docxBuffer(p, d));
   return f === 'xlsx' ? workbook([d], sub) : strToU8(csv(d));
 }
-const LISTY = new Set(['EQL', 'LL', 'VL', 'MTO', 'IL', 'IO', 'IDS', 'ELL', 'CABLE', 'FDN', 'UTIL', 'RELIEF', 'CE', 'HAZOP', 'HMB', 'MDR', 'FPE', 'FGC', 'PFP', 'HACL']);
+const LISTY = new Set(['EQL', 'LL', 'VL', 'MTO', 'IL', 'IO', 'IDS', 'ELL', 'CABLE', 'FDN', 'UTIL', 'RELIEF', 'CE', 'HAZOP', 'HMB', 'MDR', 'FPE', 'FGC', 'PFP', 'HACL', 'TKD', 'RUL', 'REV']);
 /** Every document the app can issue for the current phase */
 export async function projectPackage(p: Project, progress: (done: number, total: number, name: string) => void): Promise<Uint8Array> {
   const items = inPhase(p).filter(i => i.type.source !== 'external'), files: AsyncZippable = {}, lists = items.filter(i => LISTY.has(i.key)).map(i => getDoc(p, i.key)!); let n = 0;

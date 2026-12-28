@@ -4,6 +4,8 @@ import { isNode } from './types';
 import { CATALOG, isVessel, localBoxes, localNozzles, toWorld, boxToWorld, type Box, type Nozzle } from './catalog';
 import { estimate, gasShare, turndown, valveCase, type ValveCase } from './valve';
 import * as C from './calc';
+import { rule } from './ruleset';
+import { streamHazard } from './hazard';
 import { family, pickRating, pipeClass, plateMat, allowable, od, wall, pipeMass, npsLabel, nextMotor, NPS, type Sch } from './data';
 
 export interface CalcRow { label: string; value: string; unit?: string; note?: string }
@@ -184,19 +186,22 @@ function sizeEquipment(e: Equipment, p: Project, ins: Line[], outs: Line[]): REq
       break;
     }
     case 'tank': {
-      const Qin = Math.max(ins.reduce((s, l) => s + l.stream.flow / rhoOf(l.stream), 0), Ql), V = Qin * 24 * v('days') / 0.9;
-      d.D = fixed('D') ? v('D') : up((4 * V / (Math.PI * 0.8)) ** (1 / 3), 0.5);
-      d.H = fixed('H') ? v('H') : up(V / (Math.PI * d.D ** 2 / 4), 0.5); d.vol = Math.PI * d.D ** 2 / 4 * d.H;
-      const sg = Math.max(rhoL, 1) / 1000, Sd = family(e.material) === 'SS' ? 145 : 160;
-      const td = C.tankShell(d.D, d.H, sg, Sd, ca), tt = C.tankShell(d.D, d.H, 1, Sd * 1.07, 0), tmin = d.D < 15 ? 5 : 6;
-      d.t = Math.max(tmin, C.plate(Math.max(td, tt)));
+      const Qin = Math.max(ins.reduce((s, l) => s + l.stream.flow / rhoOf(l.stream), 0), Ql), roof = e.params.roof === 1 || e.params.roof === 2 ? e.params.roof : 0, days = Qin * 24 * v('days'), low = roof ? 1.2 : 0, top = roof ? 1 : 0, cap = rule(p, 'tank.hmax'), V = roof ? 0 : days / 0.9;
+      d.D = fixed('D') ? v('D') : Math.max(2, up((4 * (roof ? days / 0.75 : V) / (Math.PI * 0.8)) ** (1 / 3), 0.5)); const need = (D: number) => roof ? days / (Math.PI * D ** 2 / 4) + low + top : V / (Math.PI * D ** 2 / 4);
+      if (!fixed('D') && !fixed('H') && need(d.D) > cap) d.D = up(Math.sqrt(4 * (roof ? days / (cap - low - top) : V / cap) / Math.PI), 0.5);
+      d.H = fixed('H') ? v('H') : Math.max(roof ? 4 : 2, up(need(d.D), 0.5)); const A = Math.PI * d.D ** 2 / 4; d.vol = A * d.H;
+      d.roof = roof; d.rh = roof === 2 ? 1.1 : d.D * 0.08; d.hmin = roof ? low : 1; d.hmax = roof ? d.H - top : d.H * 0.95; d.work = A * (roof ? d.hmax - d.hmin : d.H * 0.9); d.course = rule(p, 'tank.course');
+      if (roof || all.some(l => streamHazard(l).h !== 'none')) d.zin = 0.85;
+      d.sg = Math.max(rhoL, 1) / 1000; d.Sd = family(e.material) === 'SS' ? 145 : 160; d.ca = ca;
+      const cs = C.shellCourses(d.D, d.H, d.sg, d.Sd, ca, d.course), one = cs[0]; d.t = one.t;
       { const cp = (ins[0] ?? outs[0])?.stream.comp ?? {}, tot = Object.values(cp).reduce((x, y) => x + y, 0), wet = !tot || (cp.Water ?? 0) > 0.5 * tot; d.aqueous = wet ? 1 : 0; d.latent = v('latent') || (wet ? 2257 : 350); d.mwr = v('mwr') || (wet ? 18 : 100); }
-      out.massEmpty = (Math.PI * d.D * d.H * d.t * 0.8 + 2 * Math.PI * d.D ** 2 / 4 * 7) / 1000 * 7850 * 1.15;
-      out.massOp = out.massEmpty + d.vol * 0.9 * rhoL; out.massTest = out.massEmpty + d.vol * 1000;
+      d.mixers = Math.round(v('mixers')); if (d.mixers) { out.motor = nextMotor(Math.max(5, 0.0022 * d.vol / d.mixers)); out.absorbed = out.motor * 0.85; }
+      const shell = cs.reduce((s, c) => s + c.mass, 0), bottom = A * (6 + ca) / 1000 * 7850, cone = roof === 2 ? 0 : A * 65, deck = roof === 2 ? A * (d.D <= 15 ? 110 : 75) : roof === 1 ? A * (e.params.deck === 1 ? 75 : 15) : 0;
+      out.massEmpty = (shell + bottom + cone + deck) * 1.12; out.massOp = out.massEmpty + A * d.hmax * rhoL; out.massTest = out.massEmpty + d.vol * 1000;
       add('Storage tank', `${p.basis.codes.tanks}, one-foot method`, [
-        row('Throughput', Qin, 'm3/h'), row('Storage time', v('days'), 'days'), row('Working fraction', 90, '%'), row('Required gross volume', V, 'm3'),
-        row('Specific gravity', sg), row('Allowable design stress Sd', Sd, 'MPa'), row('Bottom course, design', td, 'mm'), row('Bottom course, hydrotest', tt, 'mm'), row('Minimum by diameter', tmin, 'mm'),
-      ], `${f(d.D)} m dia x ${f(d.H)} m high, ${f(d.vol)} m3 gross, bottom course ${d.t} mm`);
+        row('Throughput', Qin, 'm3/h'), row('Storage time', v('days'), 'days'), ...(roof ? [row('Volume between lowest and highest level', d.work, 'm3', `${f(d.hmin)} m to ${f(d.hmax)} m`), row('Volume needed', days, 'm3')] : [row('Working fraction', 90, '%'), row('Required gross volume', V, 'm3')]),
+        row('Specific gravity', d.sg), row('Allowable design stress Sd', d.Sd, 'MPa'), row('Bottom course, design', one.design, 'mm'), row('Bottom course, hydrotest', one.test, 'mm'), row('Minimum by diameter', one.min, 'mm'), row('Courses, bottom to top', cs.map(c => c.t).join(' / '), 'mm', `${cs.length} courses, ${f(d.course)} m plates`),
+      ], `${f(d.D)} m dia x ${f(d.H)} m high, ${f(d.vol)} m3 gross, bottom course ${d.t} mm`, d.D > 61 ? 'Above 61 m diameter API 650 asks for the variable-design-point method.' : one.t > 45 ? 'Shell is thicker than 45 mm. Use a stronger plate or a lower tank.' : roof && fixed('H') && d.H < 4 ? 'Too low for a floating roof.' : undefined);
       break;
     }
     case 'bl_in': d.pmax = v('pmax') || (outs[0] ? designP(outs[0].stream.p) : 0); break;
@@ -282,7 +287,7 @@ function summarise(e: REq): [string, string][] {
   switch (e.type) {
     case 'vessel_v': case 'vessel_h': case 'reactor': case 'filter': return [['Size', `${m(d.D)} m ID x ${m(d.L)} m T/T`], ['Volume', `${m(d.vol)} m3`]];
     case 'column': return [['Size', `${m(d.D)} m ID x ${m(d.L)} m T/T`], ['Internals', `${d.trays} trays`]];
-    case 'tank': return [['Size', `${m(d.D)} m dia x ${m(d.H)} m H`], ['Volume', `${m(d.vol)} m3`]];
+    case 'tank': return [['Size', `${m(d.D)} m dia x ${m(d.H)} m H`], ['Volume', `${m(d.vol)} m3`], ['Roof', ['Fixed cone', 'Internal floating', 'External floating'][d.roof]]];
     case 'pump': return [['Rated', `${m(d.q)} m3/h x ${m(d.head)} m`], ['Motor', `${e.motor} kW`]];
     case 'compressor': return [['Flow', `${m(d.q)} m3/h act.`], ['Motor', `${m(e.motor)} kW`]];
     case 'hx': return [['Duty', `${m(e.params.duty ?? 1000)} kW`], ['Area', `${m(d.area)} m2`]];
@@ -292,17 +297,17 @@ function summarise(e: REq): [string, string][] {
   }
 }
 
-function criteria(l: Line, from: Equipment, to: Equipment): C.Criteria {
+function criteria(l: Line, from: Equipment, to: Equipment, feedsPump = false): C.Criteria {
   if (l.stream.phase === 'V') return l.fluid === 'LS' ? 'steam' : 'vapour';
   if (l.stream.phase === 'M') return 'two-phase';
-  if (to.type === 'pump') return 'suction';
+  if (to.type === 'pump' || to.type === 'tee' && feedsPump) return 'suction';
   if (from.type === 'pump' || from.type === 'bl_in' || from.type === 'tee') return 'liquid';
   return isVessel(from.type) && l.stream.p < 1 ? 'gravity' : 'liquid';
 }
 
 function sizeLineItem(l: Line, p: Project, eq: Map<string, REq>): RLine {
   const a = eq.get(l.from.eq)!, b = eq.get(l.to.eq)!;
-  const rho = rhoOf(l.stream), crit = criteria(l, a, b);
+  const rho = rhoOf(l.stream), crit = criteria(l, a, b, b.type === 'tee' && p.lines.some(q => q.from.eq === b.id && eq.get(q.to.eq)?.type === 'pump'));
   const ends = [a, b].filter(e => isVessel(e.type) || e.type === 'pump' && e.id === l.from.eq);
   const dp = Math.max(designP(l.stream.p), ...ends.map(e => e.dp)), dt = Math.max(designT(l.stream.t), 65);
   const fam = l.cls ? pipeClass(l.cls)?.family ?? 'CS' : lineFamily(l, a, b);

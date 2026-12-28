@@ -4,7 +4,7 @@ import type { Pen } from './ir';
 
 const W = '#ffffff';
 /** Equipment symbol centred on the pen origin */
-export function drawEquipment(p: Pen, t: EqType, label = '') {
+export function drawEquipment(p: Pen, t: EqType, label = '', roof = 0) {
   const { w, h } = CATALOG[t], x = w / 2, y = h / 2;
   switch (t) {
     case 'bl_in': case 'bl_out': p.poly([[-x, -y], [x - 6, -y], [x, 0], [x - 6, y], [-x, y]], 'EQUIP', { closed: true, w: 0.35, fill: W }); break;
@@ -29,7 +29,11 @@ export function drawEquipment(p: Pen, t: EqType, label = '') {
       for (let i = -y + c + 8, k = 0; i < y - c - 20; i += 7, k++) { const s = k % 2 ? 1 : -1; p.line(-x * s, i, x * 0.55 * s, i, 'EQUIP', { w: 0.2 }).line(x * 0.55 * s, i - 1.5, x * 0.55 * s, i + 4, 'EQUIP', { w: 0.2 }); }
       break;
     }
-    case 'tank': p.line(-x, -y + 8, -x, y).line(x, -y + 8, x, y).line(-x - 2, y, x + 2, y, 'EQUIP', { w: 0.7 }).poly([[-x, -y + 8], [0, -y], [x, -y + 8]], 'EQUIP', { closed: true }).line(-x, -y + 16, x, -y + 16, 'EQUIP', { w: 0.18, dash: true }); break;
+    case 'tank':
+      if (roof === 2) { p.poly([[-x, -y + 4], [-x, y]], 'EQUIP').line(x, -y + 4, x, y).line(-x - 2, y, x + 2, y, 'EQUIP', { w: 0.7 }).line(-x - 2, -y + 7, -x, -y + 7).line(x, -y + 7, x + 2, -y + 7).rect(-x + 1, -y + 16, 8, 3, 'EQUIP', { w: 0.35, fill: W }).rect(x - 9, -y + 16, 8, 3, 'EQUIP', { w: 0.35, fill: W }).line(-x + 9, -y + 18, x - 9, -y + 18, 'EQUIP', { w: 0.35 }).line(-x + 1.5, -y + 5, x * 0.2, -y + 17, 'EQUIP', { w: 0.25 }); break; }
+      if (roof === 1) p.rect(-x + 1, -y + 16, 2 * x - 2, 2, 'EQUIP', { w: 0.35, fill: W });
+      p.line(-x, -y + 8, -x, y).line(x, -y + 8, x, y).line(-x - 2, y, x + 2, y, 'EQUIP', { w: 0.7 }).poly([[-x, -y + 8], [0, -y], [x, -y + 8]], 'EQUIP', { closed: true });
+      if (!roof) p.line(-x, -y + 16, x, -y + 16, 'EQUIP', { w: 0.18, dash: true }); break;
     case 'pump': p.circle(0, 0, 9, 'EQUIP', { fill: W }).poly([[-5.8, 6.9], [-10, 12], [10, 12], [5.8, 6.9]]).line(4, -9, 4, -8.06).line(-9, 0, 0, 0, 'EQUIP', { w: 0.2 }).circle(0, 0, 1.6, 'EQUIP', { w: 0.2 }); break;
     case 'compressor': p.poly([[-x, -5], [x, -y], [x, y], [-x, 5]].map(q => [q[0] === -x ? -x : x, q[1]]) as [number, number][], 'EQUIP', { closed: true, fill: W }); p.line(0, 13 * 0.7, 0, y + 2, 'EQUIP', { w: 0.3 }).circle(0, y + 5, 3.4, 'EQUIP', { fill: W, w: 0.3 }).text(0, y + 6.1, 'M', 2.6, 'c'); break;
     case 'hx':

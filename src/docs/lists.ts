@@ -3,6 +3,7 @@ import type { Project } from '../core/types';
 import { isNode } from '../core/types';
 import { resolve, rhoOf, type REq } from '../core/resolve';
 import { legs, mto, piping, pumpItems } from '../core/piping';
+import { handBom } from '../core/isoedit';
 import { controlValves, flowState } from '../core/cv';
 import { turndown } from '../core/valve';
 import { fluid, npsLabel, pipeClass, PIPE_CLASSES } from '../core/data';
@@ -30,8 +31,9 @@ const VN: Record<string, string> = { gate: 'Gate valve', globe: 'Globe valve', b
 export const valveList = (p: Project): Doc => ({ key: 'VL', title: 'Valve list', landscape: true, blocks: [table(['Tag', 'Type', 'NPS', 'Rating', 'Piping class', 'Line number', 'Design barg / degC', 'End connection'],
   resolve(p).lines.flatMap(l => { const side = l.toEq.type === 'pump' && l.toEq.spared ? 'to' as const : l.fromEq.type === 'pump' && l.fromEq.spared ? 'from' as const : null; return [...l.items, ...(side ? pumpItems(l, side).map(i => ({ ...i, tag: `${i.tag}B` })) : [])].filter(i => VN[i.kind]).map(i => [i.tag, VN[i.kind], npsLabel(l.size), `Class ${l.rating}`, l.clsCode, l.tag, `${f(l.dp)} / ${l.dt}`, 'Flanged RF']); })), note('Tags ending in B serve the standby pump.')] });
 
-export const mtoDoc = (p: Project): Doc => { const m = mto(p); return { key: 'MTO', title: 'Piping material take-off', landscape: true, blocks: [
+export const mtoDoc = (p: Project): Doc => { const m = mto(p), hand = handBom(p); return { key: 'MTO', title: 'Piping material take-off', landscape: true, blocks: [
   table(['Item', 'Description', 'Size', 'Class', 'Quantity', 'Unit', 'Mass kg'], m.map(x => [x.item, x.desc, x.size, x.cls, x.qty, x.unit, Math.round(x.mass)])),
+  ...(hand.length ? [table(['Isometric', 'Item', 'Description', 'Size', 'From the model', 'Issued', 'Unit', 'Reason'], hand.map(x => [x.line, x.item, x.desc, x.size, x.auto ?? 'Not in model', x.qty, x.unit, x.why || '-']), 'Quantities set by hand')] : []),
   note(`Net quantities from the routed 3D model; total about ${f(m.reduce((s, x) => s + x.mass, 0) / 1000)} t. Add wastage and growth allowances before purchase. Standby pump piping, reducers, vents, drains and instrument connections are included. Supports, steam traps and sample points are not. Masses of fittings and valves are estimates.`)] }; };
 
 export const instrumentIndex = (p: Project): Doc => { const r = resolve(p); const loc = { field: 'Field', dcs: 'DCS', sis: 'SIS', local: 'Local' };
@@ -70,6 +72,7 @@ export function loads(p: Project): Load[] {
     if (e.type === 'pump') { add(e.spared ? `${e.tag}A` : e.tag, e.service, e.motor, e.absorbed, 'Continuous', e.id); if (e.spared) add(`${e.tag}B`, e.service, e.motor, e.absorbed, 'Standby', e.id); }
     else if (e.type === 'compressor') add(e.tag, e.service, e.motor, e.absorbed, 'Continuous', e.id, true, vsd);
     else if (e.type === 'aircooler') for (const s of ['A', 'B']) add(`${e.tag}-M${s}`, `${e.service}, fan ${s}`, e.motor, e.absorbed / 2, 'Continuous', e.id, true, vsd);
+    else if (e.type === 'tank' && e.dims.mixers) for (let i = 0; i < e.dims.mixers; i++) add(`${e.tag}-M${'ABCDEFGH'[i] ?? i + 1}`, `${e.service}, side-entry mixer`, e.motor, e.absorbed, 'Continuous', e.id);
     else if (e.type === 'reactor') add(`${e.tag}-M`, `${e.service}, agitator`, e.motor, e.absorbed, 'Continuous', e.id);
   }
   const fx = fire(p), u = fx.station.pumps; for (let i = 0; i < u.duty; i++) add(`P-F${p.area + 1 + 2 * i}`, 'Electric fire pump', u.motor, u.motor * 0.9, 'Fire only'); add(`P-F${p.area + 9}`, 'Jockey pump', u.jockey.motor, u.jockey.motor * 0.8, 'Continuous');

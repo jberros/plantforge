@@ -5,6 +5,7 @@ import { pid, pidItems } from './pid';
 import { plotPlan } from './layout';
 import { isometric, legByKey } from './iso';
 import { pumpCurve } from './curve';
+import { tankFarmLayout, tankGa } from './tanks';
 import { singleLine } from './sld';
 import { hacPlan, hacSections } from './hac';
 import { detectionLayout, fireLayout, foamPid, pumpStationPid, ringPid } from './fire';
@@ -15,6 +16,7 @@ export function getSheet(p: Project, key: string): Sheet | null {
   if (k === 'PID') { const e = pidItems(p).find(x => x.tag === sub); return e ? pid(p, e.id) : null; }
   if (k === 'ISO') return p.lines.some(l => l.id === sub.split('~')[0]) && legByKey(p, sub) ? isometric(p, sub) : null;
   if (k === 'FPL') return fireLayout(p); if (k === 'FGL') return detectionLayout(p); if (k === 'FWP') return pumpStationPid(p); if (k === 'FWR') return ringPid(p); if (k === 'FFP') return foamPid(p);
+  if (k === 'TKF') return tankFarmLayout(p); if (k === 'TKG') return tankGa(p, sub);
   if (k === 'HAC') return hacPlan(p); if (k === 'HACS') return hacSections(p);
   if (k === 'HYD') return pumpCurve(p, sub);
   return null;

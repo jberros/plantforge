@@ -1,6 +1,7 @@
 /** Fire protection in the 3D model. Coordinates in plant metres: east, elevation, minus north. */
 import * as THREE from 'three';
 import type { Project } from '../core/types';
+import { bundOf } from '../core/tankfarm';
 import { fire, type Placed } from '../core/fire';
 import { od } from '../core/data';
 import { box, cyl } from './shapes';
@@ -52,8 +53,7 @@ export function fireModel(p: Project): THREE.Group {
     for (const z of x.zones.filter(v => v.tank)) {
       const t = z.tank!, e = t.eq, s = new THREE.Group(); s.name = `Foam to ${e.tag}`; g.add(s); const sy = Math.sign(f.n - e.n) || -1, rr = t.D / 2 + 0.75; run(s, [[f.e, f.n], [f.e, e.n + sy * (rr + 0.4)], [e.e, e.n + sy * (rr + 0.4)]], 0.2, 0.057, foam); const tor = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.05, 8, 64), foam); tor.rotation.x = Math.PI / 2; tor.position.set(e.e, 0.5, -e.n); s.add(tor);
       for (let k = 0; k < t.chambers; k++) { const a = (k + 0.25) / t.chambers * 2 * Math.PI, px = e.e + rr * Math.cos(a), py = e.n + rr * Math.sin(a); cyl(s, 0.05, t.H - 0.6, px, 0.5 + (t.H - 0.6) / 2, -py, foam, 'y', 0.05, 10); const c = box(s, 0.9, 0.6, 0.45, e.e + (t.D / 2 + 0.4) * Math.cos(a), t.H - 0.35, -(e.n + (t.D / 2 + 0.4) * Math.sin(a)), foam); c.rotation.y = a; }
-      const b = t.bund, w = b.x1 - b.x0, hh = b.y1 - b.y0, P = 2 * (w + hh); run(s, [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1], [b.x0, b.y0]], 0.9, 0.05, foam); for (let k = 0; k < t.pourers; k++) { const v = (k + 0.5) / t.pourers * P, u: P2 = v < w ? [b.x0 + v, b.y0] : v < w + hh ? [b.x1, b.y0 + v - w] : v < 2 * w + hh ? [b.x1 - (v - w - hh), b.y1] : [b.x0, b.y1 - (v - 2 * w - hh)]; cyl(s, 0.09, 0.35, u[0], 0.75, -u[1], foam, 'y', 0.05, 10); }
-      for (const [a, c] of [[[b.x0, b.y0], [b.x1, b.y0]], [[b.x1, b.y0], [b.x1, b.y1]], [[b.x1, b.y1], [b.x0, b.y1]], [[b.x0, b.y1], [b.x0, b.y0]]] as [P2, P2][]) box(s, Math.max(0.25, Math.abs(c[0] - a[0])), 0.8, Math.max(0.25, Math.abs(c[1] - a[1])), (a[0] + c[0]) / 2, 0.3, -(a[1] + c[1]) / 2, con);
+      if (!t.lead) continue; const b = t.bund, w = b.x1 - b.x0, hh = b.y1 - b.y0, P = 2 * (w + hh), top = bundOf(p, e.id)!.wall + 0.15; run(s, [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1], [b.x0, b.y0]], top, 0.05, foam); for (let k = 0; k < t.pourers; k++) { const v = (k + 0.5) / t.pourers * P, u: P2 = v < w ? [b.x0 + v, b.y0] : v < w + hh ? [b.x1, b.y0 + v - w] : v < 2 * w + hh ? [b.x1 - (v - w - hh), b.y1] : [b.x0, b.y1 - (v - 2 * w - hh)]; cyl(s, 0.09, 0.35, u[0], top - 0.15, -u[1], foam, 'y', 0.05, 10); }
     }
   }
   // Pump station and buildings

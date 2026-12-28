@@ -33,7 +33,7 @@ export const CATALOG: Record<EqType, CatalogEntry> = {
   tank: {
     type: 'tank', name: 'Storage tank', prefix: 'TK', w: 58, h: 46,
     ports: [p('in', 'Inlet', -29, -14, 'L', 'in'), p('out', 'Outlet', 29, 17, 'R', 'out')],
-    inputs: [['D', 'Diameter', 'm', null], ['H', 'Shell height', 'm', null], ['days', 'Storage time', 'days', 1], ['latent', 'Latent heat (fire case)', 'kJ/kg', null], ['mwr', 'Relief vapour MW', 'kg/kmol', null]],
+    inputs: [['D', 'Diameter', 'm', null], ['H', 'Shell height', 'm', null], ['days', 'Storage time', 'days', 1], ['latent', 'Latent heat (fire case)', 'kJ/kg', null], ['mwr', 'Relief vapour MW', 'kg/kmol', null], ['mixers', 'Side-entry mixers', '', 0]],
   },
   pump: {
     type: 'pump', name: 'Centrifugal pump', prefix: 'P', w: 18, h: 18,
@@ -73,6 +73,8 @@ export const CATALOG: Record<EqType, CatalogEntry> = {
 };
 export const entry = (t: EqType) => CATALOG[t];
 export const port = (t: EqType, id: string) => CATALOG[t].ports.find(q => q.id === id) ?? CATALOG[t].ports[0];
+/** Port as drawn: a tank with a low inlet has it near the bottom */
+export const portAt = (e: { type: EqType; dims: Record<string, number> }, id: string) => { const q = port(e.type, id); return e.type === 'tank' && id === 'in' && e.dims.zin < 2 ? { ...q, y: 17 } : q; };
 export const isVessel = (t: EqType) => t === 'vessel_v' || t === 'vessel_h' || t === 'column' || t === 'reactor' || t === 'filter';
 export const isRotating = (t: EqType) => t === 'pump' || t === 'compressor';
 
@@ -92,7 +94,7 @@ export function localNozzles(t: EqType, d: D): Nozzle[] {
     case 'vessel_v': return [n('in', -r - 0.2, 0, d.h0 + 0.6 * d.L, Xm), n('gas', 0, 0, d.h0 + d.L + d.D / 4 + 0.2, U), n('liq', r + 0.25, 0, d.h0 - 0.7, X)];
     case 'vessel_h': return [n('in', -0.4 * d.L, 0, d.h0 + d.D + 0.2, U), n('gas', 0.38 * d.L, 0, d.h0 + d.D + 0.2, U), n('liq', 0.4 * d.L, 0, d.h0 - 0.2, Dn), n('water', -0.05 * d.L, 0, d.h0 - 0.2, Dn)];
     case 'column': return [n('feed', -r - 0.2, 0, d.h0 + 0.5 * d.L, Xm), n('ovhd', 0, 0, d.h0 + d.L + d.D / 4 + 0.2, U), n('reflux', r + 0.2, 0, d.h0 + d.L - 0.8, X), n('rb_in', 0, r + 0.2, d.h0 + 2.6, Y), n('rb_out', 0, r + 0.2, d.h0 + 0.4, Y), n('btms', r + 0.25, 0, d.h0 - 1, X)];
-    case 'tank': return [n('in', -r - 0.2, 0, d.H - 0.6, Xm), n('out', r + 0.2, 0, 0.85, X)];
+    case 'tank': return [n('in', -r - 0.2, 0, d.zin ?? d.H - 0.6, Xm), n('out', r + 0.2, 0, 0.85, X)];
     case 'pump': return [n('suc', -0.95, 0, 0.85, Xm), n('dis', -0.6, 0, 1.25, U)];
     case 'compressor': return [n('suc', -d.L / 4, 0, d.H + 0.15, U), n('dis', d.L / 4, 0, d.H + 0.15, U)];
     case 'hx': return [n('tb_l', -d.L / 2 + 0.3, 0, d.h0 + d.D + 0.2, U), n('tb_r', -d.L / 2 + 0.3, 0, d.h0 - 0.2, Dn), n('sh_t', 0.32 * d.L, 0, d.h0 + d.D + 0.2, U), n('sh_b', -0.15 * d.L, 0, d.h0 - 0.2, Dn)];
@@ -111,7 +113,7 @@ export function localBoxes(t: EqType, d: D): Box[] {
     case 'vessel_v': case 'column': case 'filter': return [c(r, r, 0, d.h0 + d.L + d.D / 4)];
     case 'reactor': return [c(r + 0.1, r + 0.1, 0, d.h0 + d.L + 0.1 * d.D), c(0.3, 0.3, d.h0 + d.L, d.h0 + d.L + d.D / 4 + 1.4)];
     case 'vessel_h': return [c(d.L / 2 + d.D / 4, r, d.h0, d.h0 + d.D), c(0.25, r * 0.9, 0, d.h0, -0.28 * d.L), c(0.25, r * 0.9, 0, d.h0, 0.24 * d.L)];
-    case 'tank': return [c(r, r, 0, d.H + d.D * 0.08)];
+    case 'tank': return [c(r, r, 0, d.H + (d.rh ?? d.D * 0.08))];
     case 'pump': return [c(0.9, 0.4, 0, 1.15)];
     case 'compressor': return [c(d.L / 2, d.W / 2, 0, d.H)];
     case 'hx': return [c(d.L / 2 + 0.3, r, d.h0, d.h0 + d.D), c(0.2, r * 0.9, 0, d.h0, -0.3 * d.L), c(0.2, r * 0.9, 0, d.h0, 0.2 * d.L)];

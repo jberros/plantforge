@@ -4,12 +4,15 @@ import { isNode } from '../core/types';
 import { resolve } from '../core/resolve';
 import { legs, piping, spareOffset } from '../core/piping';
 import { fluid } from '../core/data';
+import { DAM, bunds } from '../core/tankfarm';
+import { sig } from '../core/calc';
+import { rule } from '../core/ruleset';
 import { Pen, frame, textW, type Sheet } from './ir';
 import { titleBlock } from '../docs/register';
 
 export function plotExtents(p: Project) {
   const r = resolve(p), b = r.equipment.flatMap(e => e.boxes), pts = r.equipment.filter(e => isNode(e.type));
-  const xs = [p.rack.e0, p.rack.e1, ...b.flatMap(q => [q.min[0], q.max[0]]), ...pts.map(e => e.e)], ys = [p.rack.n - 6, p.rack.n + 6, ...b.flatMap(q => [q.min[1], q.max[1]]), ...pts.map(e => e.n)];
+  const bs = bunds(p).map(q => q.rect), xs = [p.rack.e0, p.rack.e1, ...bs.flatMap(q => [q.x0, q.x1]), ...b.flatMap(q => [q.min[0], q.max[0]]), ...pts.map(e => e.e)], ys = [p.rack.n - 6, p.rack.n + 6, ...bs.flatMap(q => [q.y0, q.y1]), ...b.flatMap(q => [q.min[1], q.max[1]]), ...pts.map(e => e.n)];
   const f = (v: number) => Math.floor((v - 4) / 5) * 5, c = (v: number) => Math.ceil((v + 4) / 5) * 5;
   return { e0: f(Math.min(...xs)), e1: c(Math.max(...xs)), n0: f(Math.min(...ys)), n1: c(Math.max(...ys)) };
 }
@@ -29,6 +32,7 @@ export function plotBase(pen: Pen, p: Project, x: PlotBox, den: number, availW: 
   for (let e = rk.e0; e <= rk.e1 + 0.01; e += 6) { pen.line(X(e), Y(rk.n - hw), X(e), Y(rk.n + hw), 'STRUCT', { w: 0.2 }); for (const s of [-1, 1]) pen.rect(X(e) - 1, Y(rk.n + s * hw) - 1, 2, 2, 'STRUCT', { fill: '#7a6a55' }); }
   if (o.pipes) for (const q of [...piping(p).runs.values()].flatMap(legs)) pen.poly(q.pts.map(v => [X(v[0]), Y(v[1])]), fluid(q.line.fluid).utility ? 'UTILITY' : 'PROCESS', { w: 0.28 });
   if (L) pen.text(X((rk.e0 + rk.e1) / 2), Y(rk.n) + 0.9, 'PIPE RACK', 2.2, 'c', { l: 'STRUCT', bg: true }); else pen.text(X((rk.e0 + rk.e1) / 2), Y(rk.n - hw) + 4.5, `PIPE RACK, ${rk.width} m WIDE, EL +${rk.el.toFixed(1)}`, 2.6, 'c', { l: 'STRUCT', bg: true });
+  for (const b of bunds(p)) { const q = b.rect; pen.rect(X(q.x0), Y(q.y1), (q.x1 - q.x0) * k, (q.y1 - q.y0) * k, 'STRUCT', { w: L ? 0.25 : 0.5 }); if (!L) pen.text(X(q.x0) + 1.5, Y(q.y1) + 3.6, `BUND, WALL ${sig(b.wall)} m`, 2, 'l', { l: 'STRUCT', bg: true }); }
   for (const e of r.equipment) {
     const cx = X(e.e), cy = Y(e.n);
     if (e.type === 'tee' || L && isNode(e.type)) continue;
@@ -40,7 +44,7 @@ export function plotBase(pen: Pen, p: Project, x: PlotBox, den: number, availW: 
       const round = ['vessel_v', 'column', 'tank', 'reactor', 'filter'].includes(e.type);
       if (round) pen.circle(mx, my, e.dims.D / 2 * k, 'EQUIP', st); else pen.rect(X(lo[0]), Y(hi[1]), (hi[0] - lo[0]) * k, (hi[1] - lo[1]) * k, 'EQUIP', st);
       if (!L) pen.line(mx - 2, my, mx + 2, my, 'DIM').line(mx, my - 2, mx, my + 2, 'DIM');
-      if (e.type === 'tank') { const b = e.dims.D / 2 + Math.max(1.5, e.dims.H * 0.5); pen.rect(X(e.e - b), Y(e.n + b), 2 * b * k, 2 * b * k, 'STRUCT', { dash: true }).text(X(e.e - b) + 1.5, Y(e.n + b) + 3.6, 'BUND', 2, 'l', { l: 'STRUCT' }); }
+      if (e.type === 'tank' && e.dims.roof) { pen.circle(mx, my, (e.dims.D / 2 - DAM) * k, 'EQUIP', { w: 0.18, dash: e.dims.roof === 1 }); }
       if (L && i) return; const tag = L ? e.fullTag : e.spared ? (i ? 'B' : `${e.tag}A`) : e.tag, half = round ? e.dims.D / 2 * k : (hi[1] - lo[1]) * k / 2, th = L ? 2 : 3, fits = textW(tag, th) < (hi[0] - lo[0]) * k - 2;
       pen.text(mx, fits ? my + (L ? 0.8 : 6) : my + half + (L ? 3 : 4.4), tag, th, 'c', { b: true, bg: true });
     });
@@ -59,6 +63,6 @@ export function plotPlan(p: Project, showPipes = true): Sheet {
   pen.text(tx, ty, 'EQUIPMENT COORDINATES (m)', 3, 'l', { b: true }); ty += 6; ['Tag', 'Service', 'East', 'North', 'Base EL'].forEach((s, i) => pen.text(tx + col[i], ty, s, 2.3, 'l', { l: 'DIM' })); ty += 1.5; pen.line(tx, ty, tx + 182, ty, 'FRAME', { w: 0.2 });
   for (const e of list) { ty += 5.2; pen.text(tx, ty, e.fullTag, 2.5, 'l', { b: true }).text(tx + col[1], ty, e.service.slice(0, 40), 2.2); [e.e, e.n, e.el].forEach((v, i) => pen.text(tx + col[2 + i], ty, v.toFixed(2), 2.3)); }
   ty += 10; pen.text(tx, ty, 'NOTES', 3, 'l', { b: true });
-  ['1. Dimensions and coordinates in metres. Grade is EL 0.00.', '2. Coordinates are to the equipment centre.', '3. Spacing is checked for 1.5 m access only. Check spacing', '    for fire and explosion hazards against project criteria.'].forEach(s => { ty += 4.6; pen.text(tx, ty, s, 2.3); });
+  ['1. Dimensions and coordinates in metres. Grade is EL 0.00.', '2. Coordinates are to the equipment centre.', `3. Spacing is checked for ${sig(rule(p, 'lay.access'))} m access and between tanks. Check it`, '    for fire and explosion hazards against project criteria.'].forEach(s => { ty += 4.6; pen.text(tx, ty, s, 2.3); });
   return { key: 'PLOT', w: W, h: H, prims: pen.prims, tb };
 }
