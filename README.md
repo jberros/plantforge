@@ -6,6 +6,12 @@ Draw a process flow diagram, enter the streams, and the app issues the rest: P&I
 
 > **Preliminary engineering tool.** Results use simplified methods and assumed values. A qualified engineer must check every output before it is used for design, purchase or construction.
 
+## Try it on Windows or Linux
+
+Nothing to install. The whole app is one file, `PlantForge.html`: double-click it and it opens in Edge, Chrome or Firefox. It works offline. Projects stay in that browser; use **Project > Save project file** to keep a copy.
+
+To build the file yourself, run `npm install`, then `npm run build:single`, and open `dist-single/index.html`. Every push is tested on Windows with Edge and on Linux with Chrome: `node scripts/smoke.mjs msedge` runs the same check on your PC.
+
 ## Run it
 
 Needs Node.js 22.12 or later.
