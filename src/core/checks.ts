@@ -14,6 +14,7 @@ import { fire } from './fire';
 import { hac } from './hac';
 import { farmChecks } from './tankfarm';
 import { aviaChecks } from './avia';
+import { site } from './site';
 import { rule } from './ruleset';
 import { lostBom } from './isoedit';
 import { C } from './checkutil';
@@ -59,6 +60,7 @@ export function checks(p: Project, withPiping = true): Issue[] {
   for (const i of fire(p).issues) add(i.level, 'Fire protection', i.subject, i.text);
   for (const i of farmChecks(p)) add(i.level, 'Tank farm', i.subject, i.text);
   for (const i of aviaChecks(p)) add(i.level, 'Aviation fuel', i.subject, i.text);
+  for (const i of site(p).issues) add(i.level, 'Site', i.subject, i.text);
   // Layout
   const access = rule(p, 'lay.access');
   const majors = r.equipment.filter(e => !isNode(e.type));

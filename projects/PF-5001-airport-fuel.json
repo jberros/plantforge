@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "id": "169cdc83-f908-42db-a7dd-3e90dde90592",
+ "id": "d9ac0659-9f90-4306-965f-30dd67f0c6a7",
  "client": "Client name",
  "contractor": "Contractor name",
  "location": "Site location",
@@ -1484,13 +1484,13 @@
   }
  ],
  "docs": {},
- "updated": "2026-12-28T20:07:19.948Z",
+ "updated": "2026-12-29T16:05:21.442Z",
  "name": "Airport fuel depot and hydrant system",
  "number": "PF-5001",
  "industry": "Aviation fuel",
  "unit": "Unit 500, Aviation fuel",
  "area": 500,
- "description": "Jet A-1 arrives by pipeline and by road tanker. It passes a micronic filter and a filter / water separator into three fixed roof tanks with sloped floors and floating suction. After settling and release, two pump sets deliver it through filter / water separators to the hydrant system on the apron, where dispensers connect the pits to the aircraft. A third pump set loads refuelling trucks. Avgas 100LL arrives by road tanker, is stored in two horizontal double-wall tanks, and is filtered again when a refuelling truck is loaded.",
+ "description": "Jet A-1 arrives by pipeline and by road tanker. It passes a micronic filter and a filter / water separator into three fixed roof tanks with sloped floors and floating suction. After settling and release, two pump sets deliver it through filter / water separators to the hydrant system on the apron, where dispensers connect the pits to the aircraft. A further pump set loads refuelling trucks. Avgas 100LL arrives by road tanker, is stored in two horizontal double-wall tanks, and is filtered again when a refuelling truck is loaded.",
  "rack": {
   "e0": 2,
   "e1": 150,
@@ -1510,20 +1510,6 @@
    "n": 61,
    "el": 5.5,
    "rot": 0,
-   "params": {},
-   "material": "Carbon steel (SA-516-70)"
-  },
-  {
-   "id": "BL-502",
-   "tag": "BL-502",
-   "type": "bl_out",
-   "service": "Jet A-1 to apron hydrants",
-   "x": 792,
-   "y": 140,
-   "e": 154,
-   "n": 61,
-   "el": 5.5,
-   "rot": 180,
    "params": {},
    "material": "Carbon steel (SA-516-70)"
   },
@@ -1569,7 +1555,7 @@
    "x": 132,
    "y": 153,
    "e": 30,
-   "n": 60,
+   "n": 61,
    "el": 6.7,
    "rot": 0,
    "params": {},
@@ -1609,22 +1595,6 @@
    },
    "material": "Carbon steel (SA-516-70)",
    "designP": 10
-  },
-  {
-   "id": "T-502",
-   "tag": "T-502",
-   "type": "tee",
-   "service": "Jet A-1 to any tank",
-   "x": 246,
-   "y": 177,
-   "e": 58,
-   "n": 61.5,
-   "el": 6.7,
-   "rot": 0,
-   "params": {
-    "turn": 1
-   },
-   "material": "Carbon steel (SA-516-70)"
   },
   {
    "id": "TK-501",
@@ -1678,13 +1648,29 @@
    "material": "Carbon steel (SA-516-70)"
   },
   {
+   "id": "T-502",
+   "tag": "T-502",
+   "type": "tee",
+   "service": "Jet A-1 to any tank",
+   "x": 246,
+   "y": 177,
+   "e": 58,
+   "n": 61.5,
+   "el": 6.7,
+   "rot": 0,
+   "params": {
+    "turn": 1
+   },
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
    "id": "T-503",
    "tag": "T-503",
    "type": "tee",
    "service": "Jet A-1 from any tank",
    "x": 372,
    "y": 177,
-   "e": 74,
+   "e": 45,
    "n": 74,
    "el": 0.85,
    "rot": 0,
@@ -1725,40 +1711,6 @@
    "spared": true
   },
   {
-   "id": "P-503",
-   "tag": "P-503",
-   "type": "pump",
-   "service": "Hydrant pumps, second pair",
-   "x": 440,
-   "y": 210,
-   "e": 86,
-   "n": 44,
-   "el": 0,
-   "rot": 90,
-   "params": {
-    "eff": 76
-   },
-   "material": "Carbon steel (SA-516-70)",
-   "spared": true
-  },
-  {
-   "id": "P-504",
-   "tag": "P-504",
-   "type": "pump",
-   "service": "Refueller loading pumps",
-   "x": 440,
-   "y": 296,
-   "e": 96,
-   "n": 44,
-   "el": 0,
-   "rot": 90,
-   "params": {
-    "eff": 72
-   },
-   "material": "Carbon steel (SA-516-70)",
-   "spared": true
-  },
-  {
    "id": "F-503",
    "tag": "F-503",
    "type": "filter",
@@ -1776,6 +1728,23 @@
    "designP": 13
   },
   {
+   "id": "P-503",
+   "tag": "P-503",
+   "type": "pump",
+   "service": "Hydrant pumps, second pair",
+   "x": 440,
+   "y": 210,
+   "e": 86,
+   "n": 44,
+   "el": 0,
+   "rot": 90,
+   "params": {
+    "eff": 76
+   },
+   "material": "Carbon steel (SA-516-70)",
+   "spared": true
+  },
+  {
    "id": "F-504",
    "tag": "F-504",
    "type": "filter",
@@ -1791,6 +1760,23 @@
    },
    "material": "Carbon steel (SA-516-70)",
    "designP": 13
+  },
+  {
+   "id": "P-504",
+   "tag": "P-504",
+   "type": "pump",
+   "service": "Refueller loading pumps",
+   "x": 440,
+   "y": 296,
+   "e": 96,
+   "n": 44,
+   "el": 0,
+   "rot": 90,
+   "params": {
+    "eff": 72
+   },
+   "material": "Carbon steel (SA-516-70)",
+   "spared": true
   },
   {
    "id": "F-505",
@@ -1811,20 +1797,6 @@
    "designP": 10
   },
   {
-   "id": "T-505",
-   "tag": "T-505",
-   "type": "tee",
-   "service": "Jet A-1 hydrant supply header",
-   "x": 580,
-   "y": 140,
-   "e": 130,
-   "n": 61,
-   "el": 6.7,
-   "rot": 0,
-   "params": {},
-   "material": "Carbon steel (SA-516-70)"
-  },
-  {
    "id": "LD-501",
    "tag": "LD-501",
    "type": "load",
@@ -1838,6 +1810,34 @@
    "params": {
     "bays": 1
    },
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "BL-502",
+   "tag": "BL-502",
+   "type": "bl_out",
+   "service": "Jet A-1 to apron hydrants",
+   "x": 792,
+   "y": 140,
+   "e": 154,
+   "n": 61,
+   "el": 5.5,
+   "rot": 180,
+   "params": {},
+   "material": "Carbon steel (SA-516-70)"
+  },
+  {
+   "id": "T-505",
+   "tag": "T-505",
+   "type": "tee",
+   "service": "Jet A-1 hydrant supply header",
+   "x": 580,
+   "y": 140,
+   "e": 130,
+   "n": 61,
+   "el": 6.7,
+   "rot": 0,
+   "params": {},
    "material": "Carbon steel (SA-516-70)"
   },
   {
@@ -1915,12 +1915,12 @@
    "x": 300,
    "y": 366,
    "e": 122,
-   "n": 90,
+   "n": 91,
    "el": 0,
    "rot": 0,
    "params": {
-    "D": 2.6,
-    "L": 9.5
+    "D": 2,
+    "L": 5
    },
    "material": "Carbon steel (SA-516-70)"
   },
@@ -1932,12 +1932,12 @@
    "x": 300,
    "y": 440,
    "e": 122,
-   "n": 80,
+   "n": 81,
    "el": 0,
    "rot": 0,
    "params": {
-    "D": 2.6,
-    "L": 9.5
+    "D": 2,
+    "L": 5
    },
    "material": "Carbon steel (SA-516-70)"
   },
@@ -3574,8 +3574,14 @@
  "avia": {
   "daily": {
    "jet": 1200,
-   "avgas": 8
+   "avgas": 0.5
   },
+  "flights": {
+   "T": 2,
+   "C": 1,
+   "E": 1
+  },
+  "busy": 75,
   "hydrant": {
    "source": "BL-502",
    "e": -560,
@@ -3713,5 +3719,44 @@
     }
    ]
   }
+ },
+ "inputs": {
+  "kind": "airport",
+  "jet": {
+   "by": "capacity",
+   "capacity": 7540,
+   "days": 5,
+   "tanks": 3,
+   "sales": "entered",
+   "daily": 1200,
+   "pipeline": true,
+   "road": 1,
+   "load": 1
+  },
+  "avgas": {
+   "capacity": 31,
+   "daily": 0.5
+  },
+  "stands": {
+   "T": 10,
+   "C": 10,
+   "D": 0,
+   "E": 5,
+   "F": 0
+  },
+  "flights": {
+   "T": 2,
+   "C": 1,
+   "D": 1,
+   "E": 1,
+   "F": 1
+  },
+  "busy": 75,
+  "share": 50,
+  "climate": {
+   "min": 5,
+   "max": 32
+  },
+  "fireHours": 4
  }
 }

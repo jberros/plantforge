@@ -21,6 +21,8 @@ import { hac } from '../core/hac';
 import { fire } from '../core/fire';
 import { spec } from './specs';
 import * as AV from './avia';
+import * as SITE from './site';
+import * as OPS from './ops';
 import { auxiliaries, aviaTankFacts, hydrant, hydrantItems } from '../core/avia';
 import { reviewRecord, rulesDoc, tankFarmDoc } from './tanks';
 import { roofFacts, roofOf, tankNozzles } from '../core/tankfarm';
@@ -57,7 +59,7 @@ export function processDescription(p: Project): Doc {
     const t = trips(p).filter(q => q.cause.on.id === e.id && q.effects.length).map(q => `${instTag(q.cause)} (${q.cause.service.replace(/^\S+-\d+ /, '')}): ${q.effects.join(', ')}.`);
     if (c.length || t.length) out.push(ul(...new Set([...c, ...t])));
   }
-  out.push(note('Written from the model connections and loops. Start-up, shutdown and emergency operation need to be added by the process engineer.'));
+  out.push(note('Written from the model connections and loops. Start-up, shutdown and emergency operation are in the operating documents.'));
   return { key: 'PDESC', title: 'Process description and control narrative', blocks: out };
 }
 
@@ -149,7 +151,7 @@ export function hazop(p: Project): Doc {
   return { key: 'HAZOP', title: 'HAZOP worksheet', landscape: true, blocks };
 }
 
-const SIMPLE: Record<string, (p: Project) => Doc> = { AVQ: AV.qualityPlan, AVA: AV.aviaList, AVD: AV.aviaSheets, TKD: tankFarmDoc, RUL: rulesDoc, REV: reviewRecord, FPB: FP.designBasis, FPC: FP.fireCalcs, FPE: FP.fireList, FPD: FP.fireSheets, FGC: FP.fireCauseEffect, PFP: FP.passiveList, HACL: hacSchedule, BOD: basisOfDesign, PDESC: processDescription, HMB: heatMassBalance, CALC: calculations, HAZOP: hazop, EQL: L.equipmentList, LL: L.lineList, VL: L.valveList, MTO: L.mtoDoc, IL: L.instrumentIndex, IO: L.ioList, ELL: L.loadList, CABLE: L.cableSchedule, FDN: L.foundationList, UTIL: L.utilitySummary, RELIEF: L.reliefSummary, PMC: L.pipeClasses, CE: L.causeEffect, IDS: L.instrumentSheets, MDR: L.documentRegister };
+const SIMPLE: Record<string, (p: Project) => Doc> = { FAC: SITE.facilities, ALM: SITE.alarmList, CBI: SITE.cableDoc, CTL: SITE.controlPhilosophy, OPM: OPS.operatingManual, SUS: OPS.startStop, STF: OPS.staffing, ERP: OPS.emergencyPlan, MNT: OPS.maintenance, CHK: OPS.logSheets, AVQ: AV.qualityPlan, AVA: AV.aviaList, AVD: AV.aviaSheets, TKD: tankFarmDoc, RUL: rulesDoc, REV: reviewRecord, FPB: FP.designBasis, FPC: FP.fireCalcs, FPE: FP.fireList, FPD: FP.fireSheets, FGC: FP.fireCauseEffect, PFP: FP.passiveList, HACL: hacSchedule, BOD: basisOfDesign, PDESC: processDescription, HMB: heatMassBalance, CALC: calculations, HAZOP: hazop, EQL: L.equipmentList, LL: L.lineList, VL: L.valveList, MTO: L.mtoDoc, IL: L.instrumentIndex, IO: L.ioList, ELL: L.loadList, CABLE: L.cableSchedule, FDN: L.foundationList, UTIL: L.utilitySummary, RELIEF: L.reliefSummary, PMC: L.pipeClasses, CE: L.causeEffect, IDS: L.instrumentSheets, MDR: L.documentRegister };
 /** Any text or table document by register key; null when the key is a drawing or is prepared elsewhere. */
 export function getDoc(p: Project, key: string): Doc | null {
   const [k, sub] = key.split(':');

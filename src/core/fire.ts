@@ -9,6 +9,7 @@ import { sig as f } from './calc';
 import { streamHazard } from './hazard';
 import { rule } from './ruleset';
 import { DAM, bundOf, rimSeal } from './tankfarm';
+import { firstBuildings } from './compound';
 export { streamHazard } from './hazard';
 
 // ---------------------------------------------------------------- Constants
@@ -19,7 +20,8 @@ export const SPRINKLER: Record<string, { name: string; dens: number; area: numbe
   LH: { name: 'Light hazard', dens: 4.1, area: 139, cover: 20.9, K: 80, hose: 380, min: 30 }, OH1: { name: 'Ordinary hazard group 1', dens: 6.1, area: 139, cover: 12.1, K: 80, hose: 950, min: 90 },
   OH2: { name: 'Ordinary hazard group 2', dens: 8.1, area: 139, cover: 12.1, K: 80, hose: 950, min: 90 }, EH1: { name: 'Extra hazard group 1', dens: 12.2, area: 232, cover: 9.3, K: 115, hose: 1900, min: 120 }, EH2: { name: 'Extra hazard group 2', dens: 16.3, area: 232, cover: 9.3, K: 161, hose: 1900, min: 120 },
 };
-export const BUILDING: Record<BuildingUse | 'pumphouse', { name: string; cls: string | null }> = { pumphouse: { name: 'Fire pump house', cls: 'EH2' }, electrical: { name: 'Switchroom and control room', cls: null }, office: { name: 'Office', cls: 'LH' }, workshop: { name: 'Workshop', cls: 'OH2' }, warehouse: { name: 'Warehouse, low storage', cls: 'OH2' }, chemstore: { name: 'Flammable liquid store', cls: 'EH2' } };
+/** Sprinkler class, or none where inert gas protects the rooms with electrical equipment; `part` is the share of the building they take */
+export const BUILDING: Record<BuildingUse | 'pumphouse', { name: string; cls: string | null; part?: number }> = { pumphouse: { name: 'Fire pump house', cls: 'EH2' }, electrical: { name: 'Switchroom and control room', cls: null }, office: { name: 'Office', cls: 'LH' }, workshop: { name: 'Workshop', cls: 'OH2' }, warehouse: { name: 'Warehouse, low storage', cls: 'OH2' }, chemstore: { name: 'Flammable liquid store', cls: 'EH2' }, control: { name: 'Control building', cls: null, part: 0.4 }, amenity: { name: 'Staff building', cls: 'LH' }, lab: { name: 'Laboratory', cls: 'OH1' }, firestation: { name: 'Fire station', cls: 'OH1' } };
 export const KIND: Record<FireKind, { name: string; pre: string }> = { hydrant: { name: 'Hydrant', pre: 'FH' }, monitor: { name: 'Water monitor', pre: 'FM' }, foam_monitor: { name: 'Water / foam monitor', pre: 'FM' }, hose_reel: { name: 'Hose reel', pre: 'HR' }, powder: { name: 'Powder extinguisher, 9 kg', pre: 'FE' }, wheeled: { name: 'Wheeled powder unit, 50 kg', pre: 'FW' }, co2: { name: 'CO2 extinguisher, 5 kg', pre: 'FC' }, flame: { name: 'Flame detector', pre: 'FD' }, gas: { name: 'Gas detector', pre: 'GD' }, mcp: { name: 'Manual call point', pre: 'MC' }, siren: { name: 'Siren and beacon', pre: 'SB' } };
 const PUMP_GPM = [500, 750, 1000, 1250, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000], LPM = 3.785;
 
@@ -138,10 +140,10 @@ function design(p: Project): Fire {
   const P = 2 * (R.x1 - R.x0 + R.y1 - R.y0), sWest = (n: number) => P - (n - R.y0);
 
   // ---- Buildings and sprinklers
-  const place = cfgIn.place ?? {}, [ste, stn] = place.ST ?? [R.x0 - 8, (R.y0 + R.y1) / 2 - 6];
-  const sprinkle = (b: Room): Room => { const c = BUILDING[b.use].cls; if (!c) { const V = b.L * b.W * b.H, gas = V * Math.log(100 / 60); return { ...b, gas: { volume: gas, cylinders: Math.ceil(gas / 22) } }; } const s = SPRINKLER[c], A = b.L * b.W, act = Math.min(A, s.area), des = Math.max(1, Math.ceil(act / s.cover)), across = Math.ceil(b.L / Math.sqrt(s.cover)) * Math.ceil(b.W / Math.sqrt(s.cover)), q = Math.max(s.dens * act / des, s.K * Math.sqrt(0.5)); return { ...b, heads: across, design: des, headFlow: q, headP: (q / s.K) ** 2, flow: Math.round(q * des * 1.1) }; };
+  const place = cfgIn.place ?? {}, [ste, stn] = place.ST ?? [R.x0 - 10, Math.min((R.y0 + R.y1) / 2 - 6, R.y1 - 26)];
+  const sprinkle = (b: Room): Room => { const c = BUILDING[b.use].cls; if (!c) { const V = b.L * b.W * b.H * (BUILDING[b.use].part ?? 1), gas = V * Math.log(100 / 60); return { ...b, gas: { volume: gas, cylinders: Math.ceil(gas / 22) } }; } const s = SPRINKLER[c], A = b.L * b.W, act = Math.min(A, s.area), des = Math.max(1, Math.ceil(act / s.cover)), across = Math.ceil(b.L / Math.sqrt(s.cover)) * Math.ceil(b.W / Math.sqrt(s.cover)), q = Math.max(s.dens * act / des, s.K * Math.sqrt(0.5)); return { ...b, heads: across, design: des, headFlow: q, headP: (q / s.K) ** 2, flow: Math.round(q * des * 1.1) }; };
   const house = (n: number): Room => sprinkle({ id: 'PH', name: 'Fire pump house', use: 'pumphouse', e: ste - (4.5 * n + 4) / 2, n: stn, L: 4.5 * n + 4, W: 9, H: 4.5 });
-  const extra: Room[] = (cfgIn.buildings ?? [{ id: 'B1', name: 'Switchroom and control room', use: 'electrical' as const, e: R.x0 - 18, n: R.y1 - 8, L: 18, W: 10, H: 3.5 }]).map(sprinkle), ph = house(2);
+  const extra: Room[] = (cfgIn.buildings ?? firstBuildings(p, R)).map(sprinkle), ph = house(2);
   // ---- Movable items
   const auto = !cfgIn.items, raw = cfgIn.items ?? autoItems(p, hazards, zones, R, P, cfg.reach, [ph, ...extra]), count: Record<string, number> = {};
   const items: Placed[] = raw.map(i => { const k = KIND[i.kind].pre; count[k] = (count[k] ?? 0) + 1; return { ...i, tag: `${k}-${p.area + count[k]}`, targets: i.kind === 'monitor' || i.kind === 'foam_monitor' ? hot.filter(h => gapP(h.rect, i.e, i.n) <= cfg.reach).map(h => h.eq.tag) : [] }; });

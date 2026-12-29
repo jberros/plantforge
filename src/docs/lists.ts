@@ -9,7 +9,8 @@ import { turndown } from '../core/valve';
 import { fluid, npsLabel, pipeClass, PIPE_CLASSES } from '../core/data';
 import { sig } from '../core/calc';
 import { contingencies, relief } from '../core/relief';
-import { auxiliaries } from '../core/avia';
+import { auxiliaries, hydrant } from '../core/avia';
+import { site } from '../core/site';
 import { CATALOG, isRotating, isVessel } from '../core/catalog';
 import { instTag, trips } from '../core/rules';
 import { table, note, type Doc } from './doc';
@@ -42,20 +43,29 @@ export const instrumentIndex = (p: Project): Doc => { const r = resolve(p); cons
   const els = r.lines.flatMap(l => l.items.filter(i => ['cv', 'sdv', 'fe'].includes(i.kind)).map(i => [i.tag, { cv: 'Control valve', sdv: 'Shutdown valve', fe: 'Flow element' }[i.kind as 'cv'], l.tag, 'Field', i.loop ?? i.tag.split('-')[1], i.fail ? `Fail ${{ FC: 'closed', FO: 'open', FL: 'locked' }[i.fail]}` : '-']));
   return { key: 'IL', title: 'Instrument index', landscape: true, blocks: [table(['Tag', 'Service', 'Line / equipment', 'Location', 'Loop', 'Final element / action'], [...rows, ...els].sort((a, b) => Number(a[4]) - Number(b[4])))] }; };
 
-export interface Io { tag: string; service: string; type: 'AI' | 'AO' | 'DI' | 'DO'; system: string; signal: string }
+export interface Io { tag: string; service: string; type: 'AI' | 'AO' | 'DI' | 'DO'; system: string; signal: string; loop?: string; /** plan position, m; missing for points wired inside the switchroom or a panel */ at?: [number, number] }
 export function ioPoints(p: Project): Io[] {
-  const r = resolve(p), o: Io[] = [];
-  for (const i of p.instruments) if (i.loc === 'field') o.push({ tag: instTag(i), service: i.service, type: i.fn.endsWith('SHH') ? 'DI' : 'AI', system: /Z/.test(i.fn) || i.fn === 'VT' ? 'SIS' : 'DCS', signal: i.fn.endsWith('SHH') ? '24 V DC contact' : '4-20 mA HART' });
+  const r = resolve(p), o: Io[] = [], at = (kind: 'eq' | 'line', id: string, side: 'from' | 'to' = 'from'): [number, number] => { const l = kind === 'line' ? r.line.get(id) : undefined, end = l && (isNode(l[side === 'from' ? 'fromEq' : 'toEq'].type) && !isNode(l[side === 'from' ? 'toEq' : 'fromEq'].type) ? (side === 'from' ? l.toEq : l.fromEq) : side === 'from' ? l.fromEq : l.toEq), e = end ?? r.eq.get(id); return e ? [e.e, e.n] : [p.rack.e0, p.rack.n]; };
+  for (const i of p.instruments) if (i.loc === 'field') o.push({ loop: i.loop, at: at(i.on.kind, i.on.id), tag: instTag(i), service: i.service, type: i.fn.endsWith('SHH') ? 'DI' : 'AI', system: /Z/.test(i.fn) || i.fn === 'VT' ? 'SIS' : 'DCS', signal: i.fn.endsWith('SHH') ? '24 V DC contact' : '4-20 mA HART' });
   for (const l of r.lines) for (const i of l.items) {
-    if (i.kind === 'cv') o.push({ tag: i.tag, service: l.tag, type: 'AO', system: 'DCS', signal: '4-20 mA HART' });
-    if (i.kind === 'sdv') o.push({ tag: i.tag, service: `${l.tag}, solenoid`, type: 'DO', system: 'SIS', signal: '24 V DC' }, { tag: i.tag.replace('SDV', 'ZSO'), service: `${i.tag} open`, type: 'DI', system: 'SIS', signal: '24 V DC contact' }, { tag: i.tag.replace('SDV', 'ZSC'), service: `${i.tag} closed`, type: 'DI', system: 'SIS', signal: '24 V DC contact' });
+    const xy = at('line', l.id, i.side), loop = i.loop ?? i.tag.split('-')[1]; if (i.kind === 'cv') o.push({ loop, at: xy, tag: i.tag, service: l.tag, type: 'AO', system: 'DCS', signal: '4-20 mA HART' });
+    if (i.kind === 'sdv') o.push({ loop, at: xy, tag: i.tag, service: `${l.tag}, solenoid`, type: 'DO', system: 'SIS', signal: '24 V DC' }, { loop, at: xy, tag: i.tag.replace('SDV', 'ZSO'), service: `${i.tag} open`, type: 'DI', system: 'SIS', signal: '24 V DC contact' }, { loop, at: xy, tag: i.tag.replace('SDV', 'ZSC'), service: `${i.tag} closed`, type: 'DI', system: 'SIS', signal: '24 V DC contact' });
   }
   for (const m of loads(p).filter(x => x.motor && x.eq)) { o.push({ tag: `${m.tag}-RUN`, service: 'Motor running', type: 'DI', system: 'DCS', signal: 'MCC contact' }, { tag: `${m.tag}-FLT`, service: 'Motor fault', type: 'DI', system: 'DCS', signal: 'MCC contact' }, { tag: `${m.tag}-CMD`, service: 'Start / stop command', type: 'DO', system: 'DCS', signal: '24 V DC' }, { tag: `${m.tag}-ESD`, service: 'Trip', type: 'DO', system: 'SIS', signal: '24 V DC' }); if (m.vsd) o.push({ tag: `SC-${m.tag}`, service: 'Speed reference', type: 'AO', system: 'DCS', signal: '4-20 mA' }); }
-  const x = fire(p), fg = (tag: string, service: string, type: Io['type'], signal: string) => o.push({ tag, service, type, system: 'F&G', signal });
-  for (const i of x.items) { if (i.kind === 'flame' || i.kind === 'gas') fg(i.tag, KIND[i.kind].name, 'AI', '4-20 mA HART'); if (i.kind === 'mcp') fg(i.tag, KIND.mcp.name, 'DI', '24 V DC supervised'); if (i.kind === 'siren') fg(i.tag, KIND.siren.name, 'DO', '24 V DC supervised'); }
-  for (const d of x.deluges) { fg(`XV-${d.tag}`, `${d.tag} solenoid`, 'DO', '24 V DC supervised'); fg(`PSH-${d.tag}`, `${d.tag} flowing`, 'DI', '24 V DC supervised'); }
+  const x = fire(p), fg = (tag: string, service: string, type: Io['type'], signal: string, xy?: [number, number]) => o.push({ tag, service, type, system: 'F&G', signal, ...(xy && { at: xy }) });
+  for (const i of x.items) { if (i.kind === 'flame' || i.kind === 'gas') fg(i.tag, KIND[i.kind].name, 'AI', '4-20 mA HART', [i.e, i.n]); if (i.kind === 'mcp') fg(i.tag, KIND.mcp.name, 'DI', '24 V DC supervised', [i.e, i.n]); if (i.kind === 'siren') fg(i.tag, KIND.siren.name, 'DO', '24 V DC supervised', [i.e, i.n]); }
+  for (const d of x.deluges) { fg(`XV-${d.tag}`, `${d.tag} solenoid`, 'DO', '24 V DC supervised', [d.e, d.n]); fg(`PSH-${d.tag}`, `${d.tag} flowing`, 'DI', '24 V DC supervised', [d.e, d.n]); }
   for (let i = 0; i < x.station.pumps.count; i++) for (const s of ['RUN', 'FLT', 'AUTO']) fg(`P-F${p.area + 1 + i}-${s}`, `Fire pump ${{ RUN: 'running', FLT: 'fault', AUTO: 'in automatic' }[s]}`, 'DI', 'Controller contact');
-  for (const t of x.station.tanks) fg(`LT-${t.tag}`, `${t.tag} level`, 'AI', '4-20 mA HART'); fg('PT-FWM', 'Fire main pressure', 'AI', '4-20 mA HART'); fg('ESD-FG', 'Fire and gas trip to SIS', 'DO', '24 V DC');
+  for (const t of x.station.tanks) fg(`LT-${t.tag}`, `${t.tag} level`, 'AI', '4-20 mA HART', [t.e, t.n]); fg('PT-FWM', 'Fire main pressure', 'AI', '4-20 mA HART', [x.station.house.e, x.station.house.n]); fg('ESD-FG', 'Fire and gas trip to SIS', 'DO', '24 V DC');
+  // Apron hydrant system
+  const h = hydrant(p); if (h) {
+    const put = (tag: string, service: string, type: Io['type'], system: string, signal: string, xy: [number, number]) => o.push({ tag, service, type, system, signal, at: xy });
+    h.feeds.forEach((q, i) => { const xy = q.pts[Math.min(1, q.pts.length - 1)], k = i + 1; put(`PT-F${k}`, `Hydrant ${q.tag.toLowerCase()}, pressure`, 'AI', 'SIS', '4-20 mA HART', xy); put(`XV-F${k}`, `Hydrant ${q.tag.toLowerCase()}, solenoid`, 'DO', 'SIS', '24 V DC', xy); put(`ZSO-F${k}`, `XV-F${k} open`, 'DI', 'SIS', '24 V DC contact', xy); put(`ZSC-F${k}`, `XV-F${k} closed`, 'DI', 'SIS', '24 V DC contact', xy); });
+    for (const q of h.esd) put(q.tag, 'Emergency stop on the apron', 'DI', 'SIS', '24 V DC supervised', [q.e, q.n]); for (const c of h.chambers) put(`LSH-${c.tag}`, `${c.tag}, fuel or water in the chamber`, 'DI', 'DCS', '24 V DC contact', [c.e, c.n]);
+  }
+  // Site services
+  const s = site(p); if (s.on) { const y = (id: string): [number, number] => { const b = s.yard.find(q => q.id === id); return b ? [b.e, b.n] : [p.rack.e0, p.rack.n]; }, put = (tag: string, service: string, type: Io['type'], id: string) => o.push({ tag, service, type, system: 'DCS', signal: type === 'AI' ? '4-20 mA HART' : '24 V DC contact', at: y(id) }); put(`LT-W${p.area + 1}`, 'Drinking water tank level', 'AI', 'water'); put(`FLT-STP${p.area + 1}`, 'Sewage unit fault', 'DI', 'sewage'); put(`RUN-GEN${p.area + 1}`, 'Standby generator running', 'DI', 'gen'); put(`FLT-GEN${p.area + 1}`, 'Standby generator fault', 'DI', 'gen'); put(`LSL-GEN${p.area + 1}`, 'Generator fuel low', 'DI', 'gen'); }
+  if (p.lines.length) { const a = s.yard.find(q => q.id === 'air')!; o.push({ tag: `PT-IA${p.area + 1}`, service: 'Instrument air pressure', type: 'AI', system: 'DCS', signal: '4-20 mA HART', at: [a.e, a.n] }); }
   return o;
 }
 export const ioList = (p: Project): Doc => { const io = ioPoints(p), n = (s: string, t: string) => io.filter(i => i.system === s && i.type === t).length; return { key: 'IO', title: 'I/O list', landscape: true, blocks: [
@@ -79,6 +89,8 @@ export function loads(p: Project): Load[] {
   for (const a of auxiliaries(p)) if (a.motor) add(a.tag, a.what, a.motor, a.motor * 0.75, 'Continuous', undefined, a.group !== 'Hydrant system');
   const fx = fire(p), u = fx.station.pumps; for (let i = 0; i < u.duty; i++) add(`P-F${p.area + 1 + 2 * i}`, 'Electric fire pump', u.motor, u.motor * 0.9, 'Fire only'); add(`P-F${p.area + 9}`, 'Jockey pump', u.jockey.motor, u.jockey.motor * 0.8, 'Continuous');
   if (p.lines.length) { add('LP-1', 'Lighting and small power', 30, 30, 'Allowance', undefined, false); add('UPS-1', 'Control and safety systems UPS', 20, 20, 'Allowance', undefined, false); if (fx.zones.length) add('FGP-1', 'Fire and gas panel', 5, 3, 'Allowance', undefined, false); }
+  const u2 = site(p).u; if (p.lines.length) { add(`IA-${p.area + 1}A`, 'Instrument air compressor', u2.air.motor, u2.air.motor * 0.8, 'Continuous'); add(`IA-${p.area + 1}B`, 'Instrument air compressor', u2.air.motor, u2.air.motor * 0.8, 'Standby'); }
+  if (site(p).on) { add('DB-1', 'Building services', u2.services, u2.services * 0.7, 'Allowance', undefined, false); add('RL-1', 'Road and area lighting', Math.ceil(u2.light.kw), u2.light.kw, 'Allowance', undefined, false); }
   return o;
 }
 export function transformer(p: Project) { const d = loads(p).filter(l => l.kv <= 1 && l.duty !== 'Standby').reduce((s, l) => s + l.kva, 0); return { demand: d, kva: [100, 160, 250, 400, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150].find(x => x >= d * 1.25) ?? Math.ceil(d * 1.25 / 500) * 500 }; }

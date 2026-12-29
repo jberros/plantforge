@@ -10,6 +10,8 @@ const PIPE_IN: Record<number, [number, number, number, number, number]> = {
   12: [12.75, 0.18, 0.406, 0.688, 1.312], 14: [14, 0.188, 0.438, 0.75, 1.406],
   16: [16, 0.188, 0.5, 0.844, 1.594], 18: [18, 0.188, 0.562, 0.938, 1.781],
   20: [20, 0.218, 0.594, 1.031, 1.969], 24: [24, 0.25, 0.688, 1.219, 2.344],
+  // No schedule 80 or 160 is made in these sizes, so the check must see no extra wall
+  32: [32, 0.312, 0.688, 0.688, 0.688], 36: [36, 0.312, 0.75, 0.75, 0.75],
 };
 export const NPS = Object.keys(PIPE_IN).map(Number).sort((a, b) => a - b);
 export type Sch = '10S' | '40' | '80' | '160';
@@ -26,20 +28,20 @@ const tableAt = (nps: number, t: Record<number, number>) => {
   const k = Object.keys(t).map(Number).sort((a, b) => a - b).find(x => x >= nps);
   return k === undefined ? Math.max(...Object.values(t)) : t[k];
 };
-const F2F150 = { 0.5: 108, 0.75: 117, 1: 127, 1.5: 165, 2: 178, 3: 203, 4: 229, 6: 267, 8: 292, 10: 330, 12: 356, 14: 381, 16: 406, 18: 432, 20: 457, 24: 508 };
-const F2F300 = { 0.5: 140, 0.75: 152, 1: 165, 1.5: 190, 2: 216, 3: 283, 4: 305, 6: 403, 8: 419, 10: 457, 12: 502, 14: 762, 16: 838, 18: 914, 20: 991, 24: 1143 };
+const F2F150 = { 0.5: 108, 0.75: 117, 1: 127, 1.5: 165, 2: 178, 3: 203, 4: 229, 6: 267, 8: 292, 10: 330, 12: 356, 14: 381, 16: 406, 18: 432, 20: 457, 24: 508, 32: 660, 36: 711 };
+const F2F300 = { 0.5: 140, 0.75: 152, 1: 165, 1.5: 190, 2: 216, 3: 283, 4: 305, 6: 403, 8: 419, 10: 457, 12: 502, 14: 762, 16: 838, 18: 914, 20: 991, 24: 1143, 32: 1524, 36: 1727 };
 /** Valve face-to-face, mm (gate valve lengths used for all in-line valves). */
 export const f2f = (nps: number, rating: number) => tableAt(nps, rating <= 150 ? F2F150 : F2F300);
-const WN = { 0.5: 48, 0.75: 52, 1: 56, 1.5: 62, 2: 64, 3: 70, 4: 76, 6: 89, 8: 102, 10: 102, 12: 114, 14: 127, 16: 127, 18: 140, 20: 145, 24: 152 };
+const WN = { 0.5: 48, 0.75: 52, 1: 56, 1.5: 62, 2: 64, 3: 70, 4: 76, 6: 89, 8: 102, 10: 102, 12: 114, 14: 127, 16: 127, 18: 140, 20: 145, 24: 152, 32: 143, 36: 156 };
 /** Weld-neck flange length through hub, mm (Class 150). */
 export const wnLen = (nps: number) => tableAt(nps, WN);
 /** Long-radius elbow centre-to-end, mm (ASME B16.9). */
 export const elbow = (nps: number) => nps === 0.5 || nps === 0.75 ? 38 : nps * 38.1;
 
-const RED = { 0.75: 38, 1: 51, 1.5: 64, 2: 76, 3: 89, 4: 102, 6: 140, 8: 152, 10: 178, 12: 203, 14: 330, 16: 356, 18: 381, 20: 508, 24: 508 };
+const RED = { 0.75: 38, 1: 51, 1.5: 64, 2: 76, 3: 89, 4: 102, 6: 140, 8: 152, 10: 178, 12: 203, 14: 330, 16: 356, 18: 381, 20: 508, 24: 508, 32: 610, 36: 610 };
 /** Reducer end to end by large end, mm (ASME B16.9) */
 export const redLen = (nps: number) => tableAt(nps, RED);
-const TEE = { 0.5: 25, 0.75: 29, 1: 38, 1.5: 57, 2: 64, 3: 86, 4: 105, 6: 143, 8: 178, 10: 216, 12: 254, 14: 279, 16: 305, 18: 343, 20: 381, 24: 432 };
+const TEE = { 0.5: 25, 0.75: 29, 1: 38, 1.5: 57, 2: 64, 3: 86, 4: 105, 6: 143, 8: 178, 10: 216, 12: 254, 14: 279, 16: 305, 18: 343, 20: 381, 24: 432, 32: 597, 36: 673 };
 /** Straight tee centre to end, mm (ASME B16.9) */
 export const teeLen = (nps: number) => tableAt(nps, TEE);
 /** Branch connection for a run and branch size */

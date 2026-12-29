@@ -2,7 +2,7 @@
 
 Model-driven engineering documents for Oil & Gas, Petrochemical, Chemical and Aviation fuel projects.
 
-Draw a process flow diagram, enter the streams, and the app issues the rest: P&IDs, plot plan, 3D model with routed pipes, isometrics, tank farm, airport hydrant and fire protection design, hazardous area drawings, datasheets, specifications, requisitions, lists, HAZOP worksheet and document register. It covers the Concept, Preliminary Design, Detailed Preliminary Design, FEED, EPC and EPCm phases, with a review and approval at the end of each.
+Draw a process flow diagram, enter the streams, and the app issues the rest: P&IDs, plot plan, 3D model with routed pipes, isometrics, tank farm, airport hydrant and fire protection design, hazardous area drawings, roads and buildings, automation drawings, operating documents, datasheets, specifications, requisitions, lists, HAZOP worksheet and document register. It covers the Concept, Preliminary Design, Detailed Preliminary Design, FEED, EPC and EPCm phases, with a review and approval at the end of each.
 
 > **Preliminary engineering tool.** Results use simplified methods and assumed values. A qualified engineer must check every output before it is used for design, purchase or construction.
 
@@ -34,13 +34,15 @@ The app has no server. Projects are kept in the browser and can be saved as a JS
 4. On **P&ID**, tap a valve or instrument to edit it, drag it to move it, or add one from the list.
 5. On **Relief**, review the cases for each valve, exclude one with a reason, or add a load from another study.
 6. On **Tanks**, choose the roof of each tank, drag tanks on the layout, and set bunds and spacing.
-7. On **Airport**, set the stands, their aircraft and how many fuel at the same time. This page shows for aviation fuel projects.
-8. On **Fire**, review the design fires, set hazards and water spray, and move hydrants, monitors and detectors on the layout.
-9. On **Hazardous areas**, tap the plan to see the zone at a point, and enter your own distances.
-10. On **Isometrics**, type a new length, move a valve, push a pipe aside or correct the material list.
-11. Look at **Checks** for mass balance, sizing, rating, pump suction, control valves, relief, fire, tank spacing, aviation fuel, hazardous areas, layout and clash problems.
-12. On **Reviews**, issue the documents, record the client's comments and the approval, and start the next phase.
-13. Use **Project > Download all documents** to get the full package for the phase as one zip.
+7. On **Design inputs**, set the tank capacity, sales, aircraft and flights, and press **Update the facility**. The whole airport depot follows. This page shows for aviation fuel projects.
+8. On **Airport**, set the stands, their aircraft and how many fuel at the same time. This page shows for aviation fuel projects.
+9. On **Fire**, review the design fires, set hazards and water spray, and move hydrants, monitors and detectors on the layout.
+10. On **Hazardous areas**, tap the plan to see the zone at a point, and enter your own distances.
+11. On **Site**, move buildings and set people, roads and parking. On **Automation**, look at the control system, shutdown logic, loops and alarms.
+12. On **Isometrics**, type a new length, move a valve, push a pipe aside or correct the material list.
+13. Look at **Checks** for mass balance, sizing, rating, pump suction, control valves, relief, fire, tank spacing, aviation fuel, hazardous areas, layout and clash problems.
+14. On **Reviews**, issue the documents, record the client's comments and the approval, and start the next phase.
+15. Use **Project > Download all documents** to get the full package for the phase as one zip.
 
 ## What it issues
 
@@ -51,6 +53,9 @@ The app has no server. Projects are kept in the browser and can be saved as a JS
 | Tank farm layout, general arrangement of each tank | PDF, DXF, SVG |
 | Apron hydrant layout, hydrant P&ID, pit and chamber details, recovery and sampling P&ID | PDF, DXF, SVG |
 | Hazardous area plan and sections | PDF, DXF, SVG |
+| Site layout, building plans, water and utility diagram | PDF, DXF, SVG |
+| Control system architecture, shutdown logic, operator screen, control room, instrument and cable layout, loop diagrams | PDF, DXF, SVG |
+| Operating manual, start-up and shutdown, emergency response, maintenance, staffing, log sheets | PDF, Word |
 | Isometrics | PDF, DXF, SVG, PCF |
 | 3D model | GLB |
 | Datasheets, specifications, requisitions, lists, calculations, registers | PDF, Word, Excel, CSV |
@@ -76,6 +81,18 @@ A stand with no pit is fuelled by truck and left off the ring; turboprop stands 
 Stand widths, pit positions and flows start from the largest aircraft of each ICAO code letter. Agree them with the airport. A transient study must confirm the surge estimate, and the operator's quality manual takes precedence over the plan the app writes.
 
 The two starting projects are also in [`projects`](projects), to open with **Project > Open project file**.
+
+## Design inputs
+
+A short page of inputs builds a complete airport fuel facility: Jet A-1 capacity or days in stock, number of tanks, sales entered or worked out from flights, pipeline and tanker bays, Avgas, stands by aircraft size, flights, fuel for one flight, share of stands in use and fuelling together, climate and fire water duration. The panel beside it shows the main sizes while you type. **Update the facility** rebuilds the equipment, pipes, hydrant system, fire protection, site, 3D model and documents. Items you moved or changed by hand keep your values, and the page lists what was added, removed and kept.
+
+## Site and buildings
+
+The app places a ring road for fire trucks, tanker lanes through the bays, an airside road, parking, fence, gates, assembly points, lighting, safety showers and cameras. It sizes the control building, laboratory, workshop, fire station, offices and staff building from the number of people, and works out drinking water, sewage, instrument air, building power and the standby generator. Set a unit inside a larger plant to leave these out.
+
+## Automation and operation
+
+Signals from the P&IDs, fire system, hydrant system and site are shared between the control, safety and fire and gas systems. The app draws the system, shutdown logic, an operator screen, the control room, the instrument layout with junction boxes and cable routes, and a loop diagram for each loop. It writes the control philosophy, alarm and trip settings, cable list, operating manual, start-up, shutdown and isolation steps with the valve numbers of the project, emergency response plan, staffing and training, maintenance plan and log sheets. These are first drafts: the operator, the makers and the safety adviser must complete, test and approve them.
 
 ## Moving equipment in 3D
 
@@ -121,9 +138,9 @@ Download the current table from **Streams** for the layout. Required columns are
 ## Code map
 
 ```
-src/core      model, sizing, P&ID rules, relief, pipe routing, pump hydraulics, control valves, tank farm, aviation fuel, fire protection, hazardous areas, isometric edits, reviews, company rules, checks (no interface code)
-src/drawings  PFD, P&ID, plot plan, isometric, single-line, pump curve, tanks, apron hydrants, fire protection, hazardous areas; SVG and DXF output
-src/docs      lists, datasheets, specifications, requisitions, register
+src/core      model, sizing, P&ID rules, relief, pipe routing, pump hydraulics, control valves, tank farm, aviation fuel, airport generator, fire protection, hazardous areas, site, control system, isometric edits, reviews, company rules, checks (no interface code)
+src/drawings  PFD, P&ID, plot plan, isometric, single-line, pump curve, tanks, apron hydrants, fire protection, hazardous areas, site, control system; SVG and DXF output
+src/docs      lists, datasheets, specifications, requisitions, operating documents, register
 src/export    PDF, Word, Excel and package writers
 src/three     3D model and GLB
 src/ui        React interface

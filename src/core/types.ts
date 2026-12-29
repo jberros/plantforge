@@ -1,3 +1,4 @@
+import type { AirportInputs } from './airport';
 /** The plant model. Everything the app issues is derived from a `Project`. */
 
 export type EqType =
@@ -95,7 +96,7 @@ export type Hazard = 'flammable' | 'combustible' | 'none';
 /** Fire and gas items that can be moved on the layout */
 export type FireKind = 'hydrant' | 'monitor' | 'foam_monitor' | 'hose_reel' | 'powder' | 'wheeled' | 'co2' | 'flame' | 'gas' | 'mcp' | 'siren';
 export interface FireItem { id: string; kind: FireKind; e: number; n: number }
-export type BuildingUse = 'electrical' | 'office' | 'workshop' | 'warehouse' | 'chemstore';
+export type BuildingUse = 'electrical' | 'office' | 'workshop' | 'warehouse' | 'chemstore' | 'control' | 'amenity' | 'lab' | 'firestation';
 export interface FireBuilding { id: string; name: string; use: BuildingUse; e: number; n: number; L: number; W: number; H: number }
 /** Choices for the fire protection design. Everything left out is worked out by the app. */
 export interface FireConfig {
@@ -146,7 +147,10 @@ export interface HydrantConfig {
   /** The same by aircraft size; takes the place of `together` */ peak?: Partial<Record<StandCode, number>>;
   /** Main size, NPS */ nps?: number;
 }
-export interface AviaConfig { /** Average sales, m3 a day */ daily?: { jet?: number; avgas?: number }; hydrant?: HydrantConfig; /** Vehicles owned */ fleet?: { dispensers?: number; refuellers?: number; avgas?: number } }
+export interface AviaConfig { /** Average sales, m3 a day; when left out they follow from the flights */ daily?: { jet?: number; avgas?: number }; /** Flights fuelled at one stand in a day, by aircraft size */ flights?: Partial<Record<StandCode, number>>; /** Stands in use on a busy day, percent */ busy?: number; hydrant?: HydrantConfig; /** Vehicles owned */ fleet?: { dispensers?: number; refuellers?: number; avgas?: number } }
+
+/** Site roads, buildings and people. Everything left out is worked out by the app. */
+export interface SiteConfig { /** False when the unit is inside a larger plant that has its own roads and buildings */ own?: boolean; /** Fire station on the site */ station?: boolean; people?: { shift?: number; day?: number; visitors?: number }; /** Road width, m */ road?: number; /** Car parking spaces */ cars?: number }
 
 export interface Rack { e0: number; e1: number; n: number; width: number; el: number }
 
@@ -174,6 +178,8 @@ export interface Project {
   farm?: FarmConfig;
   rules?: RuleSet;
   avia?: AviaConfig;
+  /** Design inputs that the facility was generated from */ inputs?: AirportInputs;
+  site?: SiteConfig;
   iso?: Record<string, IsoEdit>;
   reviews?: Review[];
   /** Documents added to or left out of a phase */ scope?: Partial<Record<ProjectPhase, { add: string[]; drop: string[] }>>;

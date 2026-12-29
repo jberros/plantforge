@@ -118,16 +118,25 @@ function design(p: Project): Hydrant | null {
 
 // ---------------------------------------------------------------- Fuel quality
 export const isAviation = (p: Project) => p.industry === 'Aviation fuel' || !!p.avia;
+export interface FlightRow { code: StandCode; stands: number; flights: number; each: number; volume: number }
+/** Jet A-1 a day from the flights: stands of each size, the share in use, flights at each stand and fuel for each flight */
+export function flightPlan(p: Project): { rows: FlightRow[]; busy: number; flights: number; volume: number } | null {
+  const c = p.avia, s = c?.hydrant?.stands; if (!c?.flights || !s?.length) return null; const busy = c.busy ?? 100;
+  const rows = (Object.keys(PLANE) as StandCode[]).flatMap(k => { const n = s.filter(q => q.code === k).length, per = c.flights![k] ?? 0; if (!n || !per) return []; const flights = n * busy / 100 * per, each = rule(p, `av.load${k}`); return [{ code: k, stands: n, flights, each, volume: flights * each }]; });
+  return rows.length ? { rows, busy, flights: rows.reduce((a, q) => a + q.flights, 0), volume: rows.reduce((a, q) => a + q.volume, 0) } : null;
+}
+/** Sales a day, m3: entered, or for Jet A-1 worked out from the flights */
+export const dailyOf = (p: Project, g: Grade): number | undefined => p.avia?.daily?.[g] ?? (g === 'jet' ? flightPlan(p)?.volume : undefined);
 export interface TankQ { tank: REq; grade: Grade; floating: boolean; work: number; depth: number; settle: number; fill: number; ready: number; lasts: number | null }
 /** Receipt, settling, test and delivery of each tank */
 export function tankCycle(p: Project): TankQ[] {
   const r = resolve(p); return r.equipment.filter(e => isTank(e.type)).flatMap(e => {
     const grade = gradeOf(p, e.id); if (!grade) return []; const d = e.dims, floating = grade === 'jet' && e.type === 'tank', depth = d.hmax - d.hmin, settle = grade === 'avgas' ? depth * rule(p, 'av.settleAv') : floating ? rule(p, 'av.settleFloat') : depth * rule(p, 'av.settleJet');
-    const q = Math.max(1e-6, ...r.lines.filter(l => l.to.eq === e.id).map(l => l.stream.flow / l.rho)), fill = d.work / q, day = grade === 'jet' ? p.avia?.daily?.jet : p.avia?.daily?.avgas; return [{ tank: e, grade, floating, work: d.work, depth, settle, fill, ready: fill + settle + rule(p, 'av.test'), lasts: day ? d.work / day * 24 : null }];
+    const q = Math.max(1e-6, ...r.lines.filter(l => l.to.eq === e.id).map(l => l.stream.flow / l.rho)), fill = d.work / q, day = dailyOf(p, grade); return [{ tank: e, grade, floating, work: d.work, depth, settle, fill, ready: fill + settle + rule(p, 'av.test'), lasts: day ? d.work / day * 24 : null }];
   });
 }
 export interface Stock { grade: Grade; tanks: number; work: number; daily?: number; days: number | null; /** stock with one tank out for cleaning */ less: number | null }
-export const stock = (p: Project): Stock[] => (['jet', 'avgas'] as Grade[]).flatMap(g => { const t = tankCycle(p).filter(q => q.grade === g); if (!t.length) return []; const work = t.reduce((s, q) => s + q.work, 0), daily = p.avia?.daily?.[g], big = Math.max(...t.map(q => q.work)); return [{ grade: g, tanks: t.length, work, daily, days: daily ? work / daily : null, less: daily ? (work - big) / daily : null }]; });
+export const stock = (p: Project): Stock[] => (['jet', 'avgas'] as Grade[]).flatMap(g => { const t = tankCycle(p).filter(q => q.grade === g); if (!t.length) return []; const work = t.reduce((s, q) => s + q.work, 0), daily = dailyOf(p, g), big = Math.max(...t.map(q => q.work)); return [{ grade: g, tanks: t.length, work, daily, days: daily ? work / daily : null, less: daily ? (work - big) / daily : null }]; });
 export interface Relax { filter: REq; time: number; need: number; to: string; volume: number; more: number }
 /** Time the fuel spends in pipe between a filter and the next tank or tanker, for static charge */
 export function relaxation(p: Project): Relax[] {
@@ -221,7 +230,7 @@ const num = (v: unknown, a: number, b: number): v is number => typeof v === 'num
 const peakOf = (v: unknown) => { const q = v && typeof v === 'object' ? Object.entries(v).filter(([k, n]) => k in PLANE && num(n, 0, 60)).map(([k, n]) => [k, Math.round(n as number)]) : []; return q.length ? Object.fromEntries(q) as Partial<Record<StandCode, number>> : undefined; };
 export function cleanAvia(x: unknown): Project['avia'] {
   if (!x || typeof x !== 'object') return undefined; const c = x as AviaConfig, o: AviaConfig = {}, pick = <K extends string>(v: unknown, ks: K[], a: number, b: number) => { const q = v && typeof v === 'object' ? Object.fromEntries(ks.filter(k => num((v as Record<string, unknown>)[k], a, b)).map(k => [k, (v as Record<string, number>)[k]])) : {}; return Object.keys(q).length ? q as Partial<Record<K, number>> : undefined; };
-  const d = pick(c.daily, ['jet', 'avgas'], 0.001, 1e6), v = pick(c.fleet, ['dispensers', 'refuellers', 'avgas'], 0, 200); if (d) o.daily = d; if (v) o.fleet = v; const h = c.hydrant;
+  const d = pick(c.daily, ['jet', 'avgas'], 0.001, 1e6), v = pick(c.fleet, ['dispensers', 'refuellers', 'avgas'], 0, 200); if (d) o.daily = d; const fl = pick(c.flights, Object.keys(PLANE) as StandCode[], 0, 50); if (fl) o.flights = fl; if (num(c.busy, 1, 100)) o.busy = c.busy; if (v) o.fleet = v; const h = c.hydrant;
   if (h && typeof h === 'object' && typeof h.source === 'string' && num(h.e, -1e5, 1e5) && num(h.n, -1e5, 1e5) && Array.isArray(h.stands)) o.hydrant = { source: h.source, e: h.e, n: h.n, ...(num(h.together, 1, 60) && { together: Math.round(h.together) }), ...(peakOf(h.peak) && { peak: peakOf(h.peak) }), ...(num(h.nps, 4, 24) && { nps: h.nps }), stands: h.stands.filter(s => s && typeof s.id === 'string' && s.code in PLANE).slice(0, 60).map(s => ({ id: s.id, name: typeof s.name === 'string' && s.name.trim() ? s.name.slice(0, 8) : s.id, code: s.code, ...(num(s.pits, 0, 4) && { pits: Math.round(s.pits) }), ...(num(s.flow, 100, 20000) && { flow: s.flow }) })) };
   return o;
 }

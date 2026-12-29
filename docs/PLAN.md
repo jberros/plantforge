@@ -29,13 +29,14 @@ The central idea is **model once, issue everything**. The user defines equipment
 | Process | Basis of design, process description, PFD, heat and mass balance, P&ID, equipment list, sizing calculations, pump and system curves, relief valve sizing and flare loads, utility summary, hydrant system design and P&ID, recovery and sampling P&ID, fuel quality plan | | Simulation report, flare study |
 | Mechanical | Datasheet per item, tank general arrangements, tank farm design, aviation equipment list, hydrant and vehicle datasheets | Specifications: vessels, filters and tanker islands, tanks, exchangers, rotating, coating and insulation | |
 | Piping | Plot plan, 3D model, line list, material classes, valve list, take-off, isometrics with PCF, apron hydrant layout, pit and chamber details | Fabrication and testing specification, hydrant system specification | Hydrant surge study, cathodic protection design, stress analysis, general arrangements, support drawings |
-| Instrument | Index, I/O list, control, shutdown and relief valve datasheets | Cause and effect, specification | Loop diagrams, hook-ups |
+| Instrument | Index, I/O list, control, shutdown and relief valve datasheets, control system architecture, shutdown logic, operator screen, control room, instrument layout, loop diagrams, alarm settings, junction boxes and cables | Control philosophy, cause and effect, specification | Hook-ups |
 | Electrical | Load list, single-line diagram, hazardous area plan, sections and source schedule | Cable schedule, specification | |
-| Civil | Tank farm layout, foundation loading schedule | Specification | Geotechnical report, foundation and steel drawings |
+| Civil | Site layout, building plans, water and utility diagram, facilities design basis, tank farm layout, foundation loading schedule | Specifications | Geotechnical report, foundation and steel drawings |
 | HSE | | HAZOP worksheet | SIL and environmental studies |
 | Fire protection | Design basis, layout, P&IDs for water storage and pumps, ring main and foam, detection layout, calculations, equipment list and take-off, datasheets, airport rescue and fire cover | Cause and effect, fireproofing schedule, specification | Fire and explosion risk assessment, detector mapping |
 | Procurement | | Requisitions, bid evaluations | Expediting and inspection plan |
 | Project | Document register with progress, design review record, design rules in use | | Schedule, cost estimate, execution plan |
+| Operations | | Operating manual, start-up and shutdown, staffing and training, emergency response plan, maintenance plan, log sheets | Quality manual, permits |
 | Construction | | | Commissioning procedures, work packages |
 
 The register filters this matrix by phase: Concept, Preliminary Design, Detailed Preliminary Design, FEED, EPC and EPCm. Each project can add or leave out document types in a phase. The full matrix is `DOC_TYPES` in `src/docs/register.ts`.
@@ -127,7 +128,7 @@ Design choices:
 | Stage | Scope | Done when |
 | --- | --- | --- |
 | **1. Working core (released, 0.1)** | Everything marked generated or draft in section 3, three sample projects, export package | Tests pass, sample projects have no open checks, exported files open in independent readers |
-| **2. Engineering depth (in progress, 0.7)** | Done: relief cases, P&ID editing on the sheet, reducers and branch fittings, standby pump piping, pump NPSH and system curves, fire protection, control valve sizing from the system, hazardous area classification, tank farm design, company rules in a private file, phases with reviews and approval, hand edits on isometrics and material, several projects side by side, airport fuel depots with apron hydrants, dragging equipment in 3D with a list of the documents that follow. Next: the client's own document list for each phase, comparison with an existing tank farm, pipe supports and spools, vessel nozzle reinforcement, wind and seismic, loop diagrams, foundation drawings | A discipline lead signs off each method against a benchmark job |
+| **2. Engineering depth (in progress, 0.8)** | Done: relief cases, P&ID editing on the sheet, reducers and branch fittings, standby pump piping, pump NPSH and system curves, fire protection, control valve sizing from the system, hazardous area classification, tank farm design, company rules in a private file, phases with reviews and approval, hand edits on isometrics and material, several projects side by side, airport fuel depots with apron hydrants, dragging equipment in 3D with a list of the documents that follow, design inputs that build an airport fuel facility, roads, buildings and site utilities, automation drawings with loop diagrams, operating and emergency documents. Next: design inputs for tank farms, the client's own document list for each phase, comparison with an existing tank farm, pipe supports and spools, vessel nozzle reinforcement, wind and seismic, foundation drawings | A discipline lead signs off each method against a benchmark job |
 | **3. Team and control** | Server and database, accounts and roles, check and approve workflow, transmittals, comments, model history and revision clouds, multi-unit projects | Two disciplines work on one project with an audit trail |
 | **4. Connections** | DEXPI / ISO 15926 P&ID exchange, IFC and STEP export, HYSYS / Aspen Plus / DWSIM import, CAESAR II neutral file, Primavera and MS Project, supplier catalogues | Round trip with one tool in each group |
 | **5. Commercial and construction** | Cost estimate, WBS and schedule, bid tabulation, expediting, work packages, weld and test-pack tracking, commissioning systems | One pilot EPCm package run end to end |
@@ -145,7 +146,7 @@ Suggested order for the rest of stage 2: a check against a known tank farm, pipe
 | Large models slow the browser | Results are cached and recalculated only when geometry changes. Routing moves to a worker in stage 2 |
 | Loss of data in browser storage | Project file save and open, moved to a server in stage 3 |
 
-## 8. Limits of version 0.7
+## 8. Limits of version 0.8
 
 - No thermodynamic simulation. Streams are typed in or imported from CSV; the app checks the mass balance.
 - One unit per project and one P&ID sheet per equipment item.
@@ -163,5 +164,9 @@ Suggested order for the rest of stage 2: a check against a known tank farm, pipe
 - Isometrics move along the plant axes. Sloped or rolled pipe, 45 degree elbows and spool breaks are not modelled, and hand edits do not survive if a line is deleted and drawn again.
 - The apron is one straight row of stands on level ground, with one hydrant ring and two feeds from one point. Levels, long sections, buried fittings and crossings with other services are not modelled. Clash checks stop at the depot fence. The surge value is an estimate, not a transient calculation.
 - Hydrant pits, valve chambers and sample points are not in the hazardous area drawings.
+- The design inputs build airport fuel facilities on flat ground with one apron. Other units start from a sample or an empty PFD.
+- Roads, buildings and fence follow a standard arrangement and avoid equipment; levels, soil, road structure and building structure are not designed. Staff numbers, room areas, water and power use common planning values.
+- Alarm settings, shutdown logic and cable lengths come from the model. Safety levels, voting, network design and cable types need the hazard studies and the system supplier.
+- Operating, emergency and maintenance documents are first drafts with project tags. They do not replace the maker's manuals, the operator's quality system or local law.
 - Reviews are kept in the project file. The app does not prove who recorded an approval; the signed minutes do.
 - Code tables are typed in from common references and need verification against the licensed standards.

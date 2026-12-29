@@ -9,6 +9,8 @@ import { applyRules } from './rules';
 import { cleanFire } from './fireedit';
 import { cleanFarm } from './farmedit';
 import { cleanAvia } from './avia';
+import { cleanSite } from './site';
+import { cleanInputs } from './airport';
 import { cleanIso } from './isoedit';
 import { cleanReviews, readPhase } from './review';
 import { cleanRules } from './ruleset';
@@ -136,7 +138,7 @@ export function parseProject(text: string): Result {
   const ids = new Set(p.equipment.map(e => e.id));
   if (p.equipment.some(e => !CATALOG[e.type] || typeof e.tag !== 'string' || typeof e.material !== 'string' || ![e.x, e.y, e.e, e.n, e.el].every(Number.isFinite) || !e.params)) return { ok: false, error: 'An equipment record in this file is damaged.' };
   if (p.lines.some(l => !ids.has(l.from?.eq) || !ids.has(l.to?.eq) || !l.stream?.comp || !Array.isArray(l.items) || !Number.isFinite(l.stream.flow))) return { ok: false, error: 'A line record in this file is damaged.' };
-  const q = { ...p, docs: p.docs ?? {}, fire: cleanFire(p.fire), hac: cleanHac(p.hac), farm: cleanFarm(p.farm), avia: cleanAvia(p.avia), rules: cleanRules(p.rules), iso: cleanIso(p.iso), reviews: cleanReviews(p.reviews), scope: cleanScope(p.scope), phase: readPhase(p.phase) ?? 'FEED' as const };
+  const q = { ...p, docs: p.docs ?? {}, fire: cleanFire(p.fire), hac: cleanHac(p.hac), farm: cleanFarm(p.farm), avia: cleanAvia(p.avia), site: cleanSite(p.site), inputs: cleanInputs(p.inputs), rules: cleanRules(p.rules), iso: cleanIso(p.iso), reviews: cleanReviews(p.reviews), scope: cleanScope(p.scope), phase: readPhase(p.phase) ?? 'FEED' as const };
   // Files from before version 0.2 have no thermal, compressor or tank relief devices
   return { ok: true, project: !q.rulesLocked && relief(q).missing.length ? applyRules(q) : q };
 }
